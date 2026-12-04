@@ -1,3 +1,5 @@
+import json
+
 from iskg import DataGrid, DropTarget, FileDialog, ListBox, Menu, MenuBar, TreeView
 from iskg.widgets._menus import MenuItem
 
@@ -31,6 +33,60 @@ class TestListBox:
         lb = ListBox(items=["Alpha", "Beta"])
         html = lb._render()
         assert "iskg-listbox" in html
+
+    def test_selectmode_multiple(self):
+        lb = ListBox(items=["A", "B", "C"], selectmode="multiple")
+        assert lb.selectmode == "multiple"
+        lb.selected_indices = [0, 2]
+        assert lb.selected_indices == [0, 2]
+        assert lb.selected_index == 0
+
+    def test_selected_indices_setter_validates(self):
+        lb = ListBox(items=["A", "B"])
+        lb.selected_indices = [0, 5, -1]
+        assert lb.selected_indices == [0]
+
+    def test_selected_index_setter_multi(self):
+        lb = ListBox(items=["A", "B", "C"], selectmode="multiple")
+        lb.selected_index = 1
+        assert lb.selected_indices == [1]
+        assert lb.selected_index == 1
+
+    def test_render_marks_multiple_selected(self):
+        lb = ListBox(items=["A", "B", "C"], selectmode="multiple")
+        lb.selected_indices = [0, 2]
+        html = lb._render()
+        assert 'class="iskg-listbox-item selected" data-idx="0"' in html
+        assert 'class="iskg-listbox-item selected" data-idx="2"' in html
+        assert 'class="iskg-listbox-item" data-idx="1"' in html
+
+    def test_handle_bridge_event_multi_json(self):
+        lb = ListBox(items=["A", "B", "C"], selectmode="multiple")
+        calls = []
+        lb.bind("change", lambda data: calls.append(data))
+        lb._handle_bridge_event("change", json.dumps([0, 2]))
+        assert lb.selected_indices == [0, 2]
+        assert lb.selected_index == 0
+
+    def test_handle_bridge_event_multi_toggle(self):
+        lb = ListBox(items=["A", "B", "C"], selectmode="multiple")
+        lb.selected_indices = [0]
+        lb._handle_bridge_event("change", "1")
+        assert lb.selected_indices == [0, 1]
+        lb._handle_bridge_event("change", "0")
+        assert lb.selected_indices == [1]
+
+    def test_insert_shifts_multi_selection(self):
+        lb = ListBox(items=["A", "B", "C"], selectmode="multiple")
+        lb.selected_indices = [1, 2]
+        lb.insert(1, "X")
+        assert lb.selected_indices == [2, 3]
+
+    def test_delete_removes_multi_selection(self):
+        lb = ListBox(items=["A", "B", "C", "D"], selectmode="multiple")
+        lb.selected_indices = [0, 2]
+        lb.delete(2)  # removes "C"; only "A" remains selected
+        assert lb.selected_indices == [0]
 
 
 class TestDataGrid:
@@ -267,3 +323,60 @@ class TestMenuBarExtended:
         mb = MenuBar()
         mb.add_menu("File")
         assert mb._find_command(["File", "Nonexistent"]) is None
+
+
+class TestTreeViewMulti:
+    def test_selectmode_multiple(self):
+        tv = TreeView(items=["a", "b"], selectmode="multiple")
+        assert tv.selectmode == "multiple"
+        tv.selected_paths = ["a", "b"]
+        assert tv.selected_paths == ["a", "b"]
+        assert tv.selected_path == "a"
+
+    def test_selected_paths_setter(self):
+        tv = TreeView(items=["a", "b"])
+        tv.selected_paths = ["a"]
+        assert tv.selected_paths == ["a"]
+        assert tv.selected_path == "a"
+
+    def test_selected_path_setter_multi(self):
+        tv = TreeView(items=["a", "b", "c"], selectmode="multiple")
+        tv.selected_path = "b"
+        assert tv.selected_paths == ["b"]
+        tv.selected_path = "a"
+        assert tv.selected_paths == ["a", "b"]
+
+    def test_render_marks_multiple_selected(self):
+        tv = TreeView(items=["A", "B"], selectmode="multiple")
+        tv.selected_paths = ["A", "B"]
+        html = tv._render()
+        assert 'data-path="A"' in html
+        assert html.count('class="iskg-tree-node selected"') == 2
+
+    def test_handle_bridge_event_multi_json(self):
+        tv = TreeView(items=["a", "b"], selectmode="multiple")
+        calls = []
+        tv.bind("select", lambda data: calls.append(data))
+        tv._handle_bridge_event("select", json.dumps(["a", "b"]))
+        assert tv.selected_paths == ["a", "b"]
+
+    def test_handle_bridge_event_multi_toggle(self):
+        tv = TreeView(items=["a", "b"], selectmode="multiple")
+        tv.selected_paths = ["a"]
+        tv._handle_bridge_event("select", "b")
+        assert tv.selected_paths == ["a", "b"]
+        tv._handle_bridge_event("select", "a")
+        assert tv.selected_paths == ["b"]
+
+    def test_clear_resets_multi_selection(self):
+        tv = TreeView(items=["a", "b"], selectmode="multiple")
+        tv.selected_paths = ["a", "b"]
+        tv.clear()
+        assert tv.selected_paths == []
+        assert tv.selected_path == ""
+
+    def test_remove_node_drops_from_selection(self):
+        tv = TreeView(items=[{"text": "a"}, {"text": "b"}], selectmode="multiple")
+        tv.selected_paths = ["a", "b"]
+        assert tv.remove_node("a") is True
+        assert tv.selected_paths == ["b"]

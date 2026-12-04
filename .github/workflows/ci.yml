@@ -78,8 +78,10 @@ jobs:
           apt-cache show gir1.2-webkit2-4.1 >/dev/null 2>&1 && \
             sudo apt-get install -y -qq gir1.2-webkit2-4.1 || \
             sudo apt-get install -y -qq gir1.2-webkit2-4.0
+      - name: Install Xvfb for headless GUI tests
+        run: sudo apt-get install -y -qq xvfb
       - run: pip install -e ".[dev]"
-      - run: pytest
+      - run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" pytest
 
   test-win:
     runs-on: ${{ matrix.os }}

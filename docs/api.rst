@@ -41,6 +41,14 @@ Widget Containers
    :undoc-members:
    :show-inheritance:
 
+Widget Layout
+-------------
+
+.. automodule:: iskg.widgets._layout
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 Widget Text
 -----------
 
@@ -81,6 +89,11 @@ Widget Charts
    :undoc-members:
    :show-inheritance:
 
+.. automodule:: iskg.widgets._charts2
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 Widget Log
 ----------
 
@@ -109,6 +122,54 @@ Widget Misc
 -----------
 
 .. automodule:: iskg.widgets._misc
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Widget Advanced Editors
+-----------------------
+
+.. automodule:: iskg.widgets._advanced
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Widget Pickers
+--------------
+
+.. automodule:: iskg.widgets._pickers
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Widget Composites
+-----------------
+
+.. automodule:: iskg.widgets._composites
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Widget Toolbar
+--------------
+
+.. automodule:: iskg.widgets._toolbar
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Widget Extras
+-------------
+
+.. automodule:: iskg.widgets._extras
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Widget Files
+------------
+
+.. automodule:: iskg.widgets._files
    :members:
    :undoc-members:
    :show-inheritance:
@@ -185,6 +246,30 @@ Layout & metrics
 ----------------
 
 .. automodule:: iskg.metrics
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+I18n
+----
+
+.. automodule:: iskg.i18n
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Validation
+----------
+
+.. automodule:: iskg.validation
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+Variables
+----------
+
+.. automodule:: iskg.vars
    :members:
    :undoc-members:
    :show-inheritance:

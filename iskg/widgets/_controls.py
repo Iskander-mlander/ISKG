@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
+import mimetypes
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from ..base import Widget
@@ -10,6 +13,8 @@ from ..metrics import (
     BUTTON_BORDER,
     BUTTON_FONT_SIZE,
     BUTTON_HEIGHT,
+    BUTTON_ICON_GAP,
+    BUTTON_ICON_SIZE,
     BUTTON_LETTER_SPACING,
     BUTTON_LG_FONT_SIZE,
     BUTTON_LG_HEIGHT,
@@ -29,6 +34,8 @@ from ..metrics import (
     CHECK_GAP,
     CHECK_HEIGHT,
     CHECK_PAD_X,
+    ENTRY_CLEAR_WIDTH,
+    ENTRY_FONT_SIZE,
     ENTRY_HEIGHT,
     ENTRY_WIDTH,
     estimate_text_width,
@@ -40,7 +47,9 @@ class Button(Widget):
 
     Config options: ``text``, ``command``, ``variant`` (``"primary"``,
     ``"success"``, ``"danger"``, ``"warning"``, ``"info"``), ``size``
-    (``"sm"``, ``"lg"``), plus all CSS properties from ``_CONFIG_TO_CSS``.
+    (``"sm"``, ``"lg"``), ``image`` (emoji or path to a PNG/SVG/JPG file),
+    ``default`` (bool: ``Enter`` activates this button), plus all CSS
+    properties from ``_CONFIG_TO_CSS``.
     """
 
     _FIRST_POSITIONAL_AS_TEXT = True
@@ -51,6 +60,8 @@ class Button(Widget):
         parent: Widget | None = None,
         text: str = "",
         command: Callable | None = None,
+        image: str = "",
+        default: bool = False,
         **kwargs: Any,
     ) -> None:
         args, kwargs = self._swap_first_positional_str(args, kwargs)
@@ -64,6 +75,29 @@ class Button(Widget):
         self._config_dict["text"] = text
         if command is not None:
             self._config_dict["command"] = command
+        resolved_image = self._resolve_image(image)
+        self._config_dict["image"] = resolved_image
+        self._config_dict["default"] = bool(default)
+        if default:
+            self._is_default_button = True
+
+    @staticmethod
+    def _resolve_image(image: str) -> str:
+        """Resolve an ``image`` config to a data URI or leave an emoji as-is."""
+        if not image:
+            return ""
+        path = Path(image)
+        if path.is_file():
+            data = path.read_bytes()
+            mime = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+            b64 = base64.b64encode(data).decode("ascii")
+            return f"data:{mime};base64,{b64}"
+        # Assume it's an emoji / inline icon text.
+        return image
+
+    @staticmethod
+    def _escaped_icon(text: str) -> str:
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     @property
     def text(self) -> str:
@@ -81,6 +115,26 @@ class Button(Widget):
     @command.setter
     def command(self, fn: Callable | None) -> None:
         self._config_dict["command"] = fn
+
+    @property
+    def image(self) -> str:
+        return self._config_dict.get("image", "")
+
+    @image.setter
+    def image(self, value: str) -> None:
+        self._config_dict["image"] = self._resolve_image(value)
+        self._sync()
+
+    @property
+    def default(self) -> bool:
+        return bool(self._config_dict.get("default", False))
+
+    @default.setter
+    def default(self, value: bool) -> None:
+        self._config_dict["default"] = bool(value)
+        if value:
+            self._is_default_button = True
+        self._sync()
 
     @property
     def enabled(self) -> bool:
@@ -129,6 +183,8 @@ class Button(Widget):
                 BUTTON_HEIGHT,
             )
         w = estimate_text_width(text, fs, pad_x=pad, letter_spacing=ls, extra=BUTTON_BORDER)
+        if self._config_dict.get("image"):
+            w += BUTTON_ICON_SIZE + BUTTON_ICON_GAP
         return (w, h)
 
     def _render(self) -> str:
@@ -146,7 +202,18 @@ class Button(Widget):
         width = self._config_dict.get("width", "")
         if width:
             style += f"width:{width}px;"
-        return f'<button id="{self._id}" class="{cls}" style="{style}" {attrs}>{escaped}</button>'
+        image = self._config_dict.get("image", "")
+        if image:
+            is_data = image.startswith("data:")
+            icon_html = (
+                f'<img src="{image}" class="iskg-btn-icon" style="width:{BUTTON_ICON_SIZE}px;height:{BUTTON_ICON_SIZE}px;display:block;" alt="" />'
+                if is_data
+                else f'<span class="iskg-btn-icon" style="font-size:{BUTTON_ICON_SIZE}px;display:block;">{self._escaped_icon(image)}</span>'
+            )
+            inner = f'{icon_html}<span class="iskg-btn-label">{escaped}</span>'
+        else:
+            inner = escaped
+        return f'<button id="{self._id}" class="{cls}" style="{style}" {attrs}>{inner}</button>'
 
     def _render_js(self) -> str:
         return f'''document.getElementById("{self._id}").onclick=function(){{
@@ -159,7 +226,11 @@ class Button(Widget):
     def _render_update_js(self) -> str:
         text = self._config_dict.get("text", "")
         escaped = text.replace("\\", "\\\\").replace("'", "\\'")
-        return f'iskg_set_text("{self._id}","{escaped}");'
+        parts = [f'iskg_set_text("{self._id}","{escaped}");']
+        image = self._config_dict.get("image", "")
+        if image:
+            parts.append(f'iskg_set_attr("{self._id}","data-image","{image}");')
+        return ";".join(parts)
 
 
 class Entry(Widget):
@@ -180,6 +251,7 @@ class Entry(Widget):
         text: str = "",
         justify: str = "",
         maxlength: int | None = None,
+        show_clear: bool = False,
         **kwargs: Any,
     ) -> None:
         args, kwargs = self._swap_first_positional_str(args, kwargs)
@@ -195,6 +267,8 @@ class Entry(Widget):
             self._config_dict["justify"] = justify
         if maxlength is not None:
             self._config_dict["maxlength"] = maxlength
+        if show_clear:
+            self._config_dict["show_clear"] = True
 
     @property
     def text(self) -> str:
@@ -253,6 +327,18 @@ class Entry(Widget):
         self._set_state("readonly" if value else "normal")
 
     @property
+    def show_clear(self) -> bool:
+        return bool(self._config_dict.get("show_clear", False))
+
+    @show_clear.setter
+    def show_clear(self, value: bool) -> None:
+        if value:
+            self._config_dict["show_clear"] = True
+        else:
+            self._config_dict.pop("show_clear", None)
+        self._sync()
+
+    @property
     def enabled(self) -> bool:
         return not self._config_dict.get("disabled", False)
 
@@ -261,25 +347,56 @@ class Entry(Widget):
         self._set_state("normal" if value else "disabled")
 
     def _own_min_size(self) -> tuple[int, int]:
-        return (ENTRY_WIDTH, ENTRY_HEIGHT)
+        w = ENTRY_WIDTH + (ENTRY_CLEAR_WIDTH if self._config_dict.get("show_clear") else 0)
+        return (w, ENTRY_HEIGHT)
 
     def _render(self) -> str:
         val = self._config_dict.get("text", "")
         escaped = val.replace("&", "&amp;").replace('"', "&quot;")
         placeholder = self._config_dict.get("placeholder", "")
         placeholder_attr = f' placeholder="{placeholder}"' if placeholder else ""
-        width = self._config_dict.get("width", 150)
-        style = self._render_style() + f"width:{width}px;"
-        j = self._config_dict.get("justify", "")
-        if j == "center":
-            style += "text-align:center;"
-        elif j in ("right", "e"):
-            style += "text-align:right;"
         input_type = "password" if self._config_dict.get("password") else "text"
         ml = self._config_dict.get("maxlength")
         ml_attr = f' maxlength="{ml}"' if ml is not None else ""
         attrs = self._render_attrs()
-        return f'<input id="{self._id}" class="iskg-entry" type="{input_type}" value="{escaped}"{placeholder_attr}{ml_attr} style="{style}" {attrs}/>'
+        base_input = (
+            f'<input id="{self._id}" class="iskg-entry" type="{input_type}" '
+            f'value="{escaped}"{placeholder_attr}{ml_attr} {attrs}'
+        )
+        show_clear = bool(self._config_dict.get("show_clear"))
+        if not show_clear:
+            width = self._config_dict.get("width", 150)
+            style = self._render_style() + f"width:{width}px;"
+            j = self._config_dict.get("justify", "")
+            if j == "center":
+                style += "text-align:center;"
+            elif j in ("right", "e"):
+                style += "text-align:right;"
+            return f'{base_input} style="{style}"/>'
+        # show_clear: wrap input + clear button in an inline-flex container.
+        wrap_style = self._render_style().rstrip(";")
+        clear_disp = "" if val else "none"
+        clear_style = (
+            f"display:{clear_disp};margin-left:6px;padding:2px 8px;"
+            f"font-size:{ENTRY_FONT_SIZE}px;line-height:1;border:none;"
+            f"background:var(--bg-tertiary,#1f2937);color:var(--text-muted,#8b9bb3);"
+            f"border-radius:4px;cursor:pointer;"
+        )
+        input_style = "flex:1;" + self._render_style().rstrip(";")
+        j = self._config_dict.get("justify", "")
+        if j == "center":
+            input_style += "text-align:center;"
+        elif j in ("right", "e"):
+            input_style += "text-align:right;"
+        return (
+            f'<div class="iskg-entry-wrap" style="display:inline-flex;align-items:center;'
+            f'position:relative;{wrap_style}">{base_input} style="{input_style}"/>'
+            f'<button type="button" id="{self._id}-clear" class="iskg-entry-clear"'
+            f' style="{clear_style}" onclick="'
+            f"iskg_set_value('{self._id}','');iskg_set_attr('{self._id}-clear','style','display:none;');"
+            f"iskg_bridge_event('{self._id}','change','');"
+            f'">×</button></div>'
+        )
 
     def _var_updated(self, var: Any) -> None:
         if var is self._textvariable:
@@ -292,10 +409,21 @@ class Entry(Widget):
         super()._handle_bridge_event(event_name, event_data)
 
     def _render_js(self) -> str:
+        show_clear = bool(self._config_dict.get("show_clear"))
+        toggle = (
+            (
+                f"var btn=document.getElementById('{self._id}-clear');"
+                f"if(btn){{btn.style.display=this.value?'':'none';}}"
+            )
+            if show_clear
+            else ""
+        )
         return f'''document.getElementById("{self._id}").onchange=function(){{
+  {toggle}
   iskg_bridge_event("{self._id}","change",this.value);
 }};
 document.getElementById("{self._id}").oninput=function(){{
+  {toggle}
   iskg_bridge_event("{self._id}","input",this.value);
 }};'''
 
@@ -316,6 +444,9 @@ document.getElementById("{self._id}").oninput=function(){{
         if j:
             ta = {"center": "center", "right": "right", "e": "right"}.get(j, "left")
             parts.append(f'iskg_set_style("{self._id}",{json.dumps("text-align:" + ta)});')
+        if bool(self._config_dict.get("show_clear")):
+            display = "" if val else "none"
+            parts.append(f'iskg_set_attr("{self._id}-clear","style","display:{display};");')
         return ";".join(parts)
 
 
@@ -588,18 +719,46 @@ class ComboBox(Widget):
     def __init__(
         self,
         parent: Widget | None = None,
-        values: list[str] | None = None,
+        values: list[str | dict] | None = None,
         current: int = 0,
         command: Callable | None = None,
         editable: bool = False,
+        placeholder: str = "",
+        insert_policy: str = "no_insert",
+        duplicates_policy: str = "reject",
         **kwargs: Any,
     ) -> None:
         if command:
             kwargs["command"] = command
         super().__init__(parent, **kwargs)
-        self._config_dict["values"] = values or []
+        self._config_dict["values"] = self._normalize_values(values or [])
         self._config_dict["current"] = current
         self._config_dict["editable"] = editable
+        if placeholder:
+            self._config_dict["placeholder"] = placeholder
+        self._config_dict["insert_policy"] = insert_policy
+        self._config_dict["duplicates_policy"] = duplicates_policy
+
+    @staticmethod
+    def _normalize_values(values: list[str | dict]) -> list[dict]:
+        out: list[dict] = []
+        for v in values:
+            if isinstance(v, dict):
+                item = dict(v)
+                item.setdefault("text", str(item.get("text", "")))
+                item.setdefault("icon", "")
+            else:
+                item = {"text": str(v), "icon": ""}
+            out.append(item)
+        return out
+
+    @staticmethod
+    def _item_text(item: dict) -> str:
+        return str(item.get("text", ""))
+
+    @staticmethod
+    def _item_icon(item: dict) -> str:
+        return str(item.get("icon", ""))
 
     @property
     def current(self) -> int:
@@ -614,29 +773,34 @@ class ComboBox(Widget):
     def value(self) -> str:
         vals = self._config_dict.get("values", [])
         idx = self._config_dict.get("current", 0)
-        return vals[idx] if 0 <= idx < len(vals) else ""
+        if vals and 0 <= idx < len(vals):
+            return self._item_text(vals[idx])
+        return ""
 
     @value.setter
     def value(self, v: str) -> None:
         vals = self._config_dict.get("values", [])
-        if v in vals:
-            self.current = vals.index(v)
-        else:
-            # Try to match by string equality; fall back to -1.
-            self._config_dict["_pending_value"] = v
+        for i, item in enumerate(vals):
+            if self._item_text(item) == v:
+                self.current = i
+                return
+        self._config_dict["_pending_value"] = v
 
     @property
     def values(self) -> list[str]:
-        """The list of selectable options (read-only snapshot)."""
-        return list(self._config_dict.get("values", []))
+        """The list of selectable options (read-only snapshot of texts)."""
+        return [self._item_text(i) for i in self._config_dict.get("values", [])]
 
     @values.setter
-    def values(self, vals: list[str]) -> None:
-        self._config_dict["values"] = list(vals or [])
+    def values(self, vals: list[str | dict]) -> None:
+        self._config_dict["values"] = self._normalize_values(vals or [])
         # Re-apply pending value if any
         pending = self._config_dict.pop("_pending_value", None)
-        if pending is not None and pending in self._config_dict["values"]:
-            self._config_dict["current"] = self._config_dict["values"].index(pending)
+        if pending is not None:
+            for i, item in enumerate(self._config_dict["values"]):
+                if self._item_text(item) == pending:
+                    self._config_dict["current"] = i
+                    break
         self._sync()
 
     @property
@@ -647,6 +811,31 @@ class ComboBox(Widget):
     def editable(self, value: bool) -> None:
         self._config_dict["editable"] = bool(value)
         self._sync()
+
+    @property
+    def placeholder(self) -> str:
+        return self._config_dict.get("placeholder", "")
+
+    @placeholder.setter
+    def placeholder(self, value: str) -> None:
+        self._config_dict["placeholder"] = str(value)
+        self._sync()
+
+    @property
+    def insert_policy(self) -> str:
+        return self._config_dict.get("insert_policy", "no_insert")
+
+    @insert_policy.setter
+    def insert_policy(self, value: str) -> None:
+        self._config_dict["insert_policy"] = str(value)
+
+    @property
+    def duplicates_policy(self) -> str:
+        return self._config_dict.get("duplicates_policy", "reject")
+
+    @duplicates_policy.setter
+    def duplicates_policy(self, value: str) -> None:
+        self._config_dict["duplicates_policy"] = str(value)
 
     @property
     def enabled(self) -> bool:
@@ -660,8 +849,8 @@ class ComboBox(Widget):
         if var is self._textvariable:
             vals = self._config_dict.get("values", [])
             target = var.get()
-            for i, v in enumerate(vals):
-                if v == target:
+            for i, item in enumerate(vals):
+                if self._item_text(item) == target:
                     self._config_dict["current"] = i
                     break
             self._sync()
@@ -675,29 +864,39 @@ class ComboBox(Widget):
                 if 0 <= idx < len(vals):
                     self._config_dict["current"] = idx
                     if self._textvariable is not None:
-                        self._textvariable.set(vals[idx], _from_widget=self)
+                        self._textvariable.set(self._item_text(vals[idx]), _from_widget=self)
             except (ValueError, TypeError):
                 pass
         super()._handle_bridge_event(event_name, event_data)
         self._variable_handled = False
 
+    def _item_html(self, item: dict, i: int) -> str:
+        text = (
+            self._item_text(item).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        )
+        icon = self._item_icon(item)
+        icon_html = f'<span class="iskg-cb-icon">{icon}</span>' if icon else ""
+        return f'<div class="iskg-cb-item" data-idx="{i}">{icon_html}{text}</div>'
+
     def _render(self) -> str:
         vals = self._config_dict.get("values", [])
         cur = self._config_dict.get("current", 0)
-        cur_text = vals[cur] if vals and 0 <= cur < len(vals) else ""
+        cur_text = self._item_text(vals[cur]) if vals and 0 <= cur < len(vals) else ""
+        placeholder = self._config_dict.get("placeholder", "")
+        show_placeholder = not cur_text and placeholder
+        display_text = placeholder if show_placeholder else cur_text
         style = self._render_style()
         width = self._config_dict.get("width", 140)
-        items_html = "".join(
-            f'<div class="iskg-cb-item" data-idx="{i}">{v}</div>' for i, v in enumerate(vals)
-        )
+        items_html = "".join(self._item_html(v, i) for i, v in enumerate(vals))
         cls = "iskg-cb-wrap"
         if self._config_dict.get("disabled"):
             cls += " iskg-disabled"
         attrs = self._render_attrs()
         if self._config_dict.get("editable"):
-            sel_esc = cur_text.replace("&", "&amp;").replace('"', "&quot;")
+            sel_esc = display_text.replace("&", "&amp;").replace('"', "&quot;")
+            ph_attr = f' placeholder="{placeholder}"' if placeholder else ""
             return f'''<div id="{self._id}" class="{cls}" style="{style}width:{width}px;" {attrs}>
-  <input id="{self._id}-input" class="iskg-cb-input" value="{sel_esc}" style="width:{width - 22}px;">
+  <input id="{self._id}-input" class="iskg-cb-input" value="{sel_esc}"{ph_attr} style="width:{width - 22}px;">
   <div class="iskg-cb-display" id="{self._id}-disp">
     <span class="iskg-cb-arrow">▾</span>
   </div>
@@ -705,9 +904,11 @@ class ComboBox(Widget):
     {items_html}
   </div>
 </div>'''
+        sel_esc = display_text.replace("&", "&amp;").replace('"', "&quot;")
+        ph_class = " iskg-cb-placeholder" if show_placeholder else ""
         return f'''<div id="{self._id}" class="{cls}" style="{style}width:{width}px;" {attrs}>
   <div class="iskg-cb-display" id="{self._id}-disp">
-    <span id="{self._id}-text">{cur_text}</span>
+    <span id="{self._id}-text" class="{ph_class}">{sel_esc}</span>
     <span class="iskg-cb-arrow">▾</span>
   </div>
   <div class="iskg-cb-drop" id="{self._id}-drop" style="display:none;">
@@ -722,14 +923,37 @@ class ComboBox(Widget):
                 'var inp=document.getElementById("%(id)s-input");\n'
                 'var disp=document.getElementById("%(id)s-disp");'
             )
-            setter = "inp.value=item.innerText;"
+            setter = "inp.value=item.querySelector('.iskg-cb-text').innerText||item.innerText;"
         else:
             refs = (
                 'var disp=document.getElementById("%(id)s-disp");\n'
                 'var text=document.getElementById("%(id)s-text");'
             )
-            setter = "text.innerText=item.innerText;"
+            setter = (
+                "text.innerText=item.querySelector('.iskg-cb-text').innerText||item.innerText;"
+            )
         refs = refs.replace("%(id)s", self._id)
+        if editable:
+            editable_js = """if(inp){
+  inp.addEventListener("input",function(){
+    var q=inp.value.toLowerCase();
+    var all=drop.querySelectorAll(".iskg-cb-item");
+    var visible=0;
+    all.forEach(function(it){
+      var m=it.innerText.toLowerCase().indexOf(q)>=0;
+      it.style.display=m?"":"none";
+      if(m)visible++;
+    });
+    if(visible>0)openDrop();else closeDrop();
+  });
+  inp.addEventListener("keydown",function(e){
+    if(e.key==="Enter"&&drop.style.display==="block"){
+      var first=drop.querySelector(".iskg-cb-item:not([style*='display: none'])");
+      if(first){first.click();e.preventDefault();}
+  }});
+}"""
+        else:
+            editable_js = ""
         return f'''(function(){{
 var wrap=document.getElementById("{self._id}");
 var drop=document.getElementById("{self._id}-drop");
@@ -811,31 +1035,7 @@ drop.onclick=function(e){{var item=e.target.closest(".iskg-cb-item");
     iskg_bridge_event("{self._id}","change",idx);
   }}
 }};
-{
-            (
-                """if(inp){{
-  inp.addEventListener("input",function(){{
-    var q=inp.value.toLowerCase();
-    var all=drop.querySelectorAll(".iskg-cb-item");
-    var visible=0;
-    all.forEach(function(it){{
-      var m=it.innerText.toLowerCase().indexOf(q)>=0;
-      it.style.display=m?"":"none";
-      if(m)visible++;
-    }});
-    if(visible>0)openDrop();else closeDrop();
-  }});
-  inp.addEventListener("keydown",function(e){{
-    if(e.key==="Enter"&&drop.style.display==="block"){{
-      var first=drop.querySelector(".iskg-cb-item:not([style*='display: none'])");
-      if(first){{first.click();e.preventDefault();}}
-    }}
-  }});
-}}"""
-            )
-            if editable
-            else ""
-        }
+{editable_js}
 window.addEventListener("resize",function(){{if(drop.style.display=="block")placeDrop();}});
 document.addEventListener("scroll",function(){{if(drop.style.display=="block")placeDrop();}},true);
 document.addEventListener("click",function(e){{

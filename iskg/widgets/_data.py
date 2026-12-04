@@ -9,7 +9,15 @@ from ..base import Widget
 
 
 class ListBox(Widget):
-    """A selectable list of items."""
+    """A selectable list of items with optional multi-selection.
+
+    Config options: ``items``, ``selectmode`` (``"single"`` default or
+    ``"multiple"``/``"extended"``), ``command``.
+
+    In ``"multiple"`` mode the list keeps a set of selected indices exposed
+    via :attr:`selected_indices`; :attr:`selected_index` is kept for
+    backwards compatibility (first selected index, or ``-1``).
+    """
 
     _ARIA_ROLE = "listbox"
 
@@ -17,6 +25,7 @@ class ListBox(Widget):
         self,
         parent: Widget | None = None,
         items: list[str] | None = None,
+        selectmode: str = "single",
         command: Callable | None = None,
         **kwargs: Any,
     ) -> None:
@@ -24,16 +33,33 @@ class ListBox(Widget):
             kwargs["command"] = command
         super().__init__(parent, **kwargs)
         self._config_dict["items"] = items or []
+        mode = "multiple" if selectmode in ("multiple", "extended") else "single"
+        self._config_dict["selectmode"] = mode
+        self._config_dict["selected_indices"] = []
         self._config_dict["selected_index"] = -1
         if command is not None:
             self._config_dict["command"] = command
+
+    def _selected_list(self) -> list[int]:
+        return list(self._config_dict.get("selected_indices", []))
 
     def insert(self, idx: int, item: str) -> None:
         items = self._config_dict["items"]
         items.insert(idx, item)
         sel = self._config_dict.get("selected_index", -1)
-        if idx <= sel:
-            self._config_dict["selected_index"] = sel + 1
+        if mode_is_multi(self):
+            indices = self._selected_list()
+            new_indices = []
+            for i in indices:
+                if i >= idx:
+                    new_indices.append(i + 1)
+                else:
+                    new_indices.append(i)
+            if sel >= 0:
+                self._config_dict["selected_indices"] = new_indices
+        else:
+            if idx <= sel:
+                self._config_dict["selected_index"] = sel + 1
         self._sync()
 
     def append(self, item: str) -> None:
@@ -45,14 +71,28 @@ class ListBox(Widget):
         if 0 <= idx < len(items):
             items.pop(idx)
             sel = self._config_dict.get("selected_index", -1)
-            if idx < sel:
-                self._config_dict["selected_index"] = sel - 1
-            elif idx == sel:
-                self._config_dict["selected_index"] = -1
+            if mode_is_multi(self):
+                indices = self._selected_list()
+                new_indices = []
+                removed = False
+                for i in indices:
+                    if i == idx:
+                        removed = True
+                        continue
+                    new_indices.append(i - 1 if i > idx else i)
+                self._config_dict["selected_indices"] = new_indices
+                if removed and not new_indices:
+                    self._config_dict["selected_index"] = -1
+            else:
+                if idx < sel:
+                    self._config_dict["selected_index"] = sel - 1
+                elif idx == sel:
+                    self._config_dict["selected_index"] = -1
             self._sync()
 
     def clear(self) -> None:
         self._config_dict["items"] = []
+        self._config_dict["selected_indices"] = []
         self._config_dict["selected_index"] = -1
         self._sync()
 
@@ -63,7 +103,38 @@ class ListBox(Widget):
     @items.setter
     def items(self, vals: list[str]) -> None:
         self._config_dict["items"] = list(vals)
+        self._config_dict["selected_indices"] = []
         self._config_dict["selected_index"] = -1
+        self._sync()
+
+    @property
+    def selectmode(self) -> str:
+        return self._config_dict.get("selectmode", "single")
+
+    @selectmode.setter
+    def selectmode(self, value: str) -> None:
+        mode = "multiple" if value in ("multiple", "extended") else "single"
+        self._config_dict["selectmode"] = mode
+        if mode == "single":
+            # Keep only the first selection.
+            indices = self._selected_list()
+            if indices:
+                self._config_dict["selected_index"] = indices[0]
+            else:
+                self._config_dict["selected_index"] = -1
+        self._config_dict["selected_indices"] = self._selected_list()
+        self._sync()
+
+    @property
+    def selected_indices(self) -> list[int]:
+        return self._selected_list()
+
+    @selected_indices.setter
+    def selected_indices(self, indices: list[int]) -> None:
+        items = self._config_dict.get("items", [])
+        valid = [int(i) for i in indices if 0 <= int(i) < len(items)]
+        self._config_dict["selected_indices"] = valid
+        self._config_dict["selected_index"] = valid[0] if valid else -1
         self._sync()
 
     @property
@@ -72,9 +143,16 @@ class ListBox(Widget):
 
     @selected_index.setter
     def selected_index(self, idx: int) -> None:
-        if -1 <= idx < len(self._config_dict.get("items", [])):
-            self._config_dict["selected_index"] = int(idx)
-            self._sync()
+        items = self._config_dict.get("items", [])
+        if mode_is_multi(self):
+            if -1 <= idx < len(items):
+                self._config_dict["selected_indices"] = [int(idx)] if idx >= 0 else []
+                self._config_dict["selected_index"] = int(idx) if idx >= 0 else -1
+                self._sync()
+        else:
+            if -1 <= idx < len(items):
+                self._config_dict["selected_index"] = int(idx)
+                self._sync()
 
     @property
     def enabled(self) -> bool:
@@ -86,19 +164,21 @@ class ListBox(Widget):
 
     def _render(self) -> str:
         items = self._config_dict.get("items", [])
-        sel = self._config_dict.get("selected_index", -1)
+        selected = set(self._selected_list())
         style = self._render_style()
         attrs = self._render_attrs()
         width = self._config_dict.get("width", 150)
         height = self._config_dict.get("height", 120)
         item_html = ""
         for i, item in enumerate(items):
-            cls = "iskg-listbox-item selected" if i == sel else "iskg-listbox-item"
+            cls = "iskg-listbox-item selected" if i in selected else "iskg-listbox-item"
             item_html += f'<div class="{cls}" data-idx="{i}">{item}</div>'
         return f'<div id="{self._id}" class="iskg-listbox" style="{style}width:{width}px;height:{height}px;" {attrs}>{item_html}</div>'
 
     def _render_js(self) -> str:
-        return f'''document.getElementById("{self._id}").addEventListener("click",function(e){{
+        mode = self.selectmode
+        if mode == "single":
+            return f'''document.getElementById("{self._id}").addEventListener("click",function(e){{
   var item=e.target.closest(".iskg-listbox-item");
   if(item){{
     this.querySelectorAll(".iskg-listbox-item").forEach(function(x){{x.classList.remove("selected");}});
@@ -108,32 +188,90 @@ class ListBox(Widget):
     iskg_bridge_event("{self._id}","change",idx+":"+txt);
   }}
 }});'''
+        # Multiple selection: Ctrl/Cmd+click toggles, Shift+click selects a range,
+        # plain click selects only that item (clearing others).
+        return f'''document.getElementById("{self._id}").addEventListener("click",function(e){{
+  var item=e.target.closest(".iskg-listbox-item");
+  if(!item) return;
+  var idx=parseInt(item.dataset.idx,10);
+  var items=this.querySelectorAll(".iskg-listbox-item");
+  var selected=Array.from(items).filter(function(x){{return x.classList.contains("selected");}}).map(function(x){{return parseInt(x.dataset.idx,10);}});
+  if(e.ctrlKey||e.metaKey){{
+    if(selected.indexOf(idx)>=0){{
+      item.classList.remove("selected");
+      selected=selected.filter(function(i){{return i!==idx;}});
+    }} else {{
+      item.classList.add("selected");
+      selected.push(idx);
+      selected.sort(function(a,b){{return a-b;}});
+    }}
+  }} else if(e.shiftKey&&selected.length){{
+    var anchor=selected[selected.length-1];
+    var lo=Math.min(anchor,idx), hi=Math.max(anchor,idx);
+    items.forEach(function(x,i){{
+      var d=parseInt(x.dataset.idx,10);
+      x.classList.toggle("selected", d>=lo&&d<=hi);
+    }});
+    selected=Array.from(items).filter(function(x){{return x.classList.contains("selected");}}).map(function(x){{return parseInt(x.dataset.idx,10);}});
+  }} else {{
+    items.forEach(function(x){{x.classList.remove("selected");}});
+    item.classList.add("selected");
+    selected=[idx];
+  }}
+  iskg_bridge_event("{self._id}","change",JSON.stringify(selected));
+}});'''
 
     def _default_takefocus(self) -> bool:
         return True
 
     def _handle_bridge_event(self, event_name, event_data):
         if event_name == "change":
-            try:
-                idx_str = str(event_data or "")
-                if ":" in idx_str:
-                    idx_str, _ = idx_str.split(":", 1)
-                idx = int(idx_str)
-                items = self._config_dict.get("items", [])
-                if -1 <= idx < len(items):
-                    self._config_dict["selected_index"] = idx
-            except (ValueError, TypeError):
-                pass
+            data = str(event_data or "")
+            if data.startswith("["):
+                try:
+                    indices = json.loads(data)
+                    items = self._config_dict.get("items", [])
+                    valid = [int(i) for i in indices if 0 <= int(i) < len(items)]
+                    self._config_dict["selected_indices"] = valid
+                    self._config_dict["selected_index"] = valid[0] if valid else -1
+                except (ValueError, TypeError):
+                    pass
+            else:
+                try:
+                    idx_str = data
+                    if ":" in idx_str:
+                        idx_str, _ = idx_str.split(":", 1)
+                    idx = int(idx_str)
+                    items = self._config_dict.get("items", [])
+                    if mode_is_multi(self):
+                        selected = self._selected_list()
+                        if idx in selected:
+                            selected.remove(idx)
+                        else:
+                            selected.append(idx)
+                            selected.sort()
+                        self._config_dict["selected_indices"] = selected
+                        self._config_dict["selected_index"] = selected[0] if selected else -1
+                    else:
+                        if -1 <= idx < len(items):
+                            self._config_dict["selected_index"] = idx
+                            self._config_dict["selected_indices"] = [idx]
+                except (ValueError, TypeError):
+                    pass
         super()._handle_bridge_event(event_name, event_data)
 
     def _render_update_js(self) -> str:
         items = self._config_dict.get("items", [])
-        sel = self._config_dict.get("selected_index", -1)
+        selected = set(self._selected_list())
         escaped = json.dumps(items)
         return f'''var el=document.getElementById("{self._id}");
-if(el){{el.innerHTML={escaped}.map(function(x,i){{
-  return '<div class=\"iskg-listbox-item'+(i==={sel}?" selected":"")+'\" data-idx="+i+'">"+x+"</div>";
+if(el){{var sel={json.dumps(sorted(selected))};el.innerHTML={escaped}.map(function(x,i){{
+  return '<div class="iskg-listbox-item'+(sel.indexOf(i)>=0?" selected":"")+'" data-idx="'+i+'">'+x+"</div>";
 }}).join("");}}'''
+
+
+def mode_is_multi(widget: Any) -> bool:
+    return widget._config_dict.get("selectmode") == "multiple"
 
 
 class DataGrid(Widget):
@@ -505,7 +643,15 @@ iskg_bridge_event("{self._id}","celledit",row+","+col+":"+(this.checked?"true":"
 
 
 class TreeView(Widget):
-    """A hierarchical tree view widget."""
+    """A hierarchical tree view widget with optional multi-selection.
+
+    Config options: ``items``, ``selectmode`` (``"single"`` default or
+    ``"multiple"``/``"extended"``), ``command``.
+
+    In ``"multiple"`` mode the tree keeps a set of selected paths exposed
+    via :attr:`selected_paths`; :attr:`selected_path` is kept for
+    backwards compatibility (first selected path, or ``""``).
+    """
 
     _ARIA_ROLE = "tree"
 
@@ -515,6 +661,7 @@ class TreeView(Widget):
         items: list | None = None,
         width: int = 200,
         height: int = 200,
+        selectmode: str = "single",
         command: Callable | None = None,
         **kwargs: Any,
     ) -> None:
@@ -524,9 +671,15 @@ class TreeView(Widget):
         self._config_dict["items"] = items or []
         self._config_dict["width"] = width
         self._config_dict["height"] = height
+        mode = "multiple" if selectmode in ("multiple", "extended") else "single"
+        self._config_dict["selectmode"] = mode
+        self._config_dict["selected_paths"] = []
         self._config_dict["selected_path"] = ""
         if command is not None:
             self._config_dict["command"] = command
+
+    def _selected_paths_list(self) -> list[str]:
+        return list(self._config_dict.get("selected_paths", []))
 
     @property
     def items(self) -> list:
@@ -535,7 +688,25 @@ class TreeView(Widget):
     @items.setter
     def items(self, v: list) -> None:
         self._config_dict["items"] = list(v or [])
+        self._config_dict["selected_paths"] = []
         self._config_dict["selected_path"] = ""
+        self._sync()
+
+    @property
+    def selectmode(self) -> str:
+        return self._config_dict.get("selectmode", "single")
+
+    @selectmode.setter
+    def selectmode(self, value: str) -> None:
+        mode = "multiple" if value in ("multiple", "extended") else "single"
+        self._config_dict["selectmode"] = mode
+        if mode == "single":
+            paths = self._selected_paths_list()
+            if paths:
+                self._config_dict["selected_path"] = paths[0]
+            else:
+                self._config_dict["selected_path"] = ""
+        self._config_dict["selected_paths"] = self._selected_paths_list()
         self._sync()
 
     @property
@@ -544,7 +715,29 @@ class TreeView(Widget):
 
     @selected_path.setter
     def selected_path(self, v: str) -> None:
-        self._config_dict["selected_path"] = str(v)
+        v = str(v)
+        if mode_is_multi(self):
+            paths = self._selected_paths_list()
+            if v and v not in paths:
+                paths.append(v)
+                paths.sort()
+            elif not v:
+                paths = []
+            self._config_dict["selected_paths"] = paths
+            self._config_dict["selected_path"] = paths[0] if paths else ""
+        else:
+            self._config_dict["selected_path"] = v
+        self._sync()
+
+    @property
+    def selected_paths(self) -> list[str]:
+        return self._selected_paths_list()
+
+    @selected_paths.setter
+    def selected_paths(self, paths: list[str]) -> None:
+        valid = [str(p) for p in paths]
+        self._config_dict["selected_paths"] = valid
+        self._config_dict["selected_path"] = valid[0] if valid else ""
         self._sync()
 
     def add(self, *args, **kwargs):
@@ -580,12 +773,19 @@ class TreeView(Widget):
         node, parent_list = self._find_node_with_parent(items, path)
         if parent_list is not None and node is not None:
             parent_list.remove(node)
+            # Drop the removed path from the selection.
+            paths = self._selected_paths_list()
+            if path in paths:
+                paths.remove(path)
+            self._config_dict["selected_paths"] = paths
+            self._config_dict["selected_path"] = paths[0] if paths else ""
             self._sync()
             return True
         return False
 
     def clear(self) -> None:
         self._config_dict["items"] = []
+        self._config_dict["selected_paths"] = []
         self._config_dict["selected_path"] = ""
         self._sync()
 
@@ -621,7 +821,7 @@ class TreeView(Widget):
 
     def _render(self) -> str:
         items = self._config_dict.get("items", [])
-        sel = self._config_dict.get("selected_path", "")
+        selected = set(self._selected_paths_list())
         width = self._config_dict.get("width", 200)
         height = self._config_dict.get("height", 200)
         style = self._render_style()
@@ -643,7 +843,7 @@ class TreeView(Widget):
                 if children:
                     toggle = f'<span class="iskg-tree-toggle">{"&#9660;" if open_state else "&#9658;"}</span>'
                     child_html = f'<ul class="iskg-tree-children{" open" if open_state else ""}">{render_items(children, depth + 1, full_path)}</ul>'
-                is_selected = full_path == sel
+                is_selected = full_path in selected
                 node_cls = "iskg-tree-node"
                 if is_selected:
                     node_cls += " selected"
@@ -668,10 +868,65 @@ class TreeView(Widget):
 
     def _handle_bridge_event(self, event_name, event_data):
         if event_name == "select":
-            self._config_dict["selected_path"] = str(event_data or "")
+            data = str(event_data or "")
+            if mode_is_multi(self):
+                if data.startswith("["):
+                    try:
+                        paths = json.loads(data)
+                        self._config_dict["selected_paths"] = [str(p) for p in paths]
+                        self._config_dict["selected_path"] = (
+                            self._config_dict["selected_paths"][0]
+                            if self._config_dict["selected_paths"]
+                            else ""
+                        )
+                    except (ValueError, TypeError):
+                        pass
+                else:
+                    paths = self._selected_paths_list()
+                    if data in paths:
+                        paths.remove(data)
+                    else:
+                        paths.append(data)
+                        paths.sort()
+                    self._config_dict["selected_paths"] = paths
+                    self._config_dict["selected_path"] = paths[0] if paths else ""
+            else:
+                self._config_dict["selected_path"] = data
+                self._config_dict["selected_paths"] = [data] if data else []
         super()._handle_bridge_event(event_name, event_data)
 
     def _render_js(self) -> str:
+        mode = self.selectmode
+        if mode == "single":
+            return f'''(function(){{
+  var el=document.getElementById("{self._id}");
+  el.querySelectorAll(".iskg-tree-toggle").forEach(function(tog){{
+    tog.onclick=function(e){{
+      e.stopPropagation();
+      var li=this.closest("li");
+      var children=li&&li.querySelector(":scope > .iskg-tree-children");
+      if(children){{
+        children.classList.toggle("open");
+        this.innerHTML=children.classList.contains("open")?"&#9660;":"&#9658;";
+      }}
+    }};
+  }});
+  el.querySelectorAll(".iskg-tree-node").forEach(function(node){{
+    node.onclick=function(){{
+      el.querySelectorAll(".iskg-tree-node.selected").forEach(function(s){{s.classList.remove("selected");}});
+      this.classList.add("selected");
+      var path=[];
+      var cur=this;
+      while(cur&&cur!=el){{
+        var txt=cur.querySelector(".iskg-tree-text");
+        if(txt)path.unshift(txt.innerText);
+        cur=cur.parentElement?.parentElement?.parentElement?.querySelector(":scope > .iskg-tree-node")||null;
+      }}
+      iskg_bridge_event("{self._id}","select",path.join("/"));
+    }};
+  }};
+}})();'''
+        # Multiple selection: click selects only that node; Ctrl/Cmd+click toggles.
         return f'''(function(){{
   var el=document.getElementById("{self._id}");
   el.querySelectorAll(".iskg-tree-toggle").forEach(function(tog){{
@@ -685,21 +940,43 @@ class TreeView(Widget):
       }}
     }};
   }});
-      el.querySelectorAll(".iskg-tree-node").forEach(function(node){{
-        node.onclick=function(){{
-          el.querySelectorAll(".iskg-tree-node.selected").forEach(function(s){{s.classList.remove("selected");}});
-          this.classList.add("selected");
-          var path=[];
-          var cur=this;
-          while(cur&&cur!=el){{
-            var txt=cur.querySelector(".iskg-tree-text");
-            if(txt)path.unshift(txt.innerText);
-            cur=cur.parentElement?.parentElement?.parentElement?.querySelector(":scope > .iskg-tree-node")||null;
-          }}
-          iskg_bridge_event("{self._id}","select",path.join("/"));
-        }};
+  el.querySelectorAll(".iskg-tree-node").forEach(function(node){{
+    node.onclick=function(){{
+      var path=[];
+      var cur=this;
+      while(cur&&cur!=el){{
+        var txt=cur.querySelector(".iskg-tree-text");
+        if(txt)path.unshift(txt.innerText);
+        cur=cur.parentElement?.parentElement?.parentElement?.querySelector(":scope > .iskg-tree-node")||null;
+      }}
+      var p=path.join("/");
+      if(e.ctrlKey||e.metaKey){{
+        this.classList.toggle("selected");
+      }} else {{
+        el.querySelectorAll(".iskg-tree-node.selected").forEach(function(s){{s.classList.remove("selected");}});
+        this.classList.add("selected");
+      }}
+      var selected=Array.from(el.querySelectorAll(".iskg-tree-node.selected")).map(function(n){{
+        var pp=[];
+        var c=n;
+        while(c&&c!=el){{
+          var t=c.querySelector(".iskg-tree-text");
+          if(t)pp.unshift(t.innerText);
+          c=c.parentElement?.parentElement?.parentElement?.querySelector(":scope > .iskg-tree-node")||null;
+        }}
+        return pp.join("/");
       }});
+      iskg_bridge_event("{self._id}","select",JSON.stringify(selected));
+    }};
+  }};
 }})();'''
+
+    def _render_update_js(self) -> str:
+        items = self._config_dict.get("items", [])
+        selected = set(self._selected_paths_list())
+        escaped = json.dumps(items)
+        return f'''var el=document.getElementById("{self._id}");
+if(el){{var sel={json.dumps(sorted(selected))};el.innerHTML='<ul>'+{escaped}.map(renderTree).join('')+'</ul>';}}'''
 
 
 class DropTarget(Widget):

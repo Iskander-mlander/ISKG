@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.4.38] — 2026-12-04
+
+### Added — Roadmap completo (C1-C6, M1-M8, L1, L3-L5)
+
+**Corto plazo — UX y accesibilidad básica:**
+- C1: Entry/Text — `show_clear`, `maxlength`, `password`, `readonly`, `enabled`
+- C2: Focus/teclado — navegación Tab/Shift+Tab, botón por defecto `default=True`
+- C3: Button — `image` (data URI), `default` property
+- C4: ListBox/TreeView — multiselección (`selectmode`), `selected_indices/paths`
+- C5: ComboBox — `placeholder`, iconos por ítem, `insert_policy`/`duplicates_policy`
+- C6: Tooltip/estados — `enabled`/`readonly` en base Widget, `aria-readonly`, CSS states
+
+**Medio plazo — Catálogo y comportamiento:**
+- M1: Charts — `GanttChart` nuevo; `BarChart` multi-series, ejes, grid, leyenda, tooltips; `PieChart` porcentajes, donut, leyenda, tooltips; `Heatmap`/`ScatterPlot` existentes
+- M2: Contenedores compuestos — `Card`, `Accordion`, `Breadcrumb`, `Pagination` (nuevos en `_composites.py`)
+- M3: Editores — `CodeEditor` (Prism.js, line-numbers, themes), `Terminal` (xterm.js, fit, webgl), `JSONEditor` (tree view, collapsible), `MarkdownViewer` (marked.js CDN, GitHub theme)
+- M4: `Chip` — píldora seleccionable/removable, variantes, evento `remove`
+- M5: MDI real — `MdiArea`/`MdiSubWindow` con resize handles, minimize/maximize/restore, Z-order, window menu, Ctrl+Tab
+- M6: Drag & Drop interno — `draggable=True` en cualquier widget, `<<Drop>>` binding, `iskg_register_dnd`
+- M7: Undo/Redo — `UndoStack`, `UndoCommand`, `SetAttrCommand`, `Widget.undo_stack/push_command`, `Application.undo_stack`, `UndoButton`/`RedoButton`/`UndoRedoBar`
+- M8: Animaciones/Gestures/Responsive — `Animate` widget (fade/slide/scale), CSS keyframes, touch gestures (swipe/pinch/longpress), breakpoints CSS/JS, `Responsive` widget (`show_at`/`hide_at`)
+
+**Largo plazo — Arquitectura:**
+- L1: Headless/offscreen — `Application.run(headless=True)`, `Application.test_loop()`, pytest fixtures `app`/`test_loop`, Xvfb en CI Linux
+- L3: Tipado estricto — `pyrightconfig.json`, CI job `typecheck` (0 errores/0 warnings)
+- L4: Documentación API — `docs/api.rst` completo (23 módulos widget + core), `conf.py` con alabaster, build 0 warnings
+- L5: I18n real — 8 idiomas (en, es, fr, de, pt_BR, zh_CN, ja, ru), catálogos JSON en `iskg/locales/`, `format_number`/`format_date` con `lang`, `detect_locale`
+
+**Descartado:** L2 (PyInstaller bundle) — decisión del usuario
+
+### Tests
+- 1019 pasan, 2 skip (+80 tests nuevos). `ruff check` y `ruff format --check` limpios.
+
 ## [0.4.20] — 2026-10-25
 
 ### Fixed

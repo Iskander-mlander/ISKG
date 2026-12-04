@@ -333,6 +333,8 @@ class Widget:
         self._context_menu: Any = None
         self._context_show: bool = False
         self._dnd_target: bool = False
+        self._undo_stack: Any = None
+        self._gestures: dict[str, Any] = {}
 
         for k, v in kwargs.items():
             key = k.replace("_", "-")
@@ -818,6 +820,9 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
 
     def focus(self) -> None:
         """Move keyboard focus to this widget."""
+        app = self._app
+        if app is not None:
+            app._focused_widget = self
         self._eval_js(f'iskg_focus("{self._id}");')
 
     focus_set = focus
@@ -831,6 +836,44 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
     @takefocus.setter
     def takefocus(self, value: bool) -> None:
         self._config_dict["takefocus"] = bool(value)
+
+    @property
+    def enabled(self) -> bool:
+        """Whether the widget is enabled (not disabled)."""
+        return not self._config_dict.get("disabled", False)
+
+    @enabled.setter
+    def enabled(self, value: bool) -> None:
+        self._set_state("normal" if value else "disabled")
+
+    @property
+    def readonly(self) -> bool:
+        """Whether the widget is read-only."""
+        return self._config_dict.get("readonly", False) or self.state == "readonly"
+
+    @readonly.setter
+    def readonly(self, value: bool) -> None:
+        self._set_state("readonly" if value else "normal")
+
+    @property
+    def undo_stack(self) -> Any:
+        """Optional :class:`UndoStack` bound to this widget.
+
+        When set, :meth:`push_command` will push commands onto it. Widgets
+        do not create a stack by default; assign one explicitly or share the
+        application's stack via ``app.undo_stack``.
+        """
+        return self._undo_stack
+
+    @undo_stack.setter
+    def undo_stack(self, stack: Any) -> None:
+        self._undo_stack = stack
+
+    def push_command(self, command: Any) -> None:
+        """Push an :class:`UndoCommand` onto this widget's undo stack."""
+        stack = self._undo_stack
+        if stack is not None:
+            stack.push(command)
 
     def _default_takefocus(self) -> bool:
         return False
@@ -1062,6 +1105,15 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             )
         return ""
 
+    def _render_gesture_js(self) -> str:
+        """Return JS registering touch gestures for this widget, if bound."""
+        gesture_events = {"swipe", "pinch", "longpress"}
+        if any(g in self._bindings for g in gesture_events):
+            import json as _json
+
+            return f'iskg_register_gesture("{self._id}", {_json.dumps(self._gestures)});'
+        return ""
+
     def _drop_enabled(self) -> bool:
         return bool(
             self._dnd_target
@@ -1082,6 +1134,10 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
 
         Key event callbacks receive a dict with ``key``, ``code``, ``ctrl``,
         ``alt``, ``shift``.
+
+        Touch gestures: ``"swipe"`` (receives ``direction``, ``distance``, ``duration``),
+        ``"pinch"`` (receives ``scale``), ``"longpress"`` (receives ``x``, ``y``).
+        Responsive: ``"breakpoint"`` (receives ``breakpoint``: xs/sm/md/lg/xl/2xl).
         """
         parsed = self._parse_key_event(event)
         if parsed is not None:
@@ -1093,6 +1149,12 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             if event == "<<Drop>>":
                 self._dnd_target = True
                 self._eval_js(f'iskg_register_dnd("{self._id}","target");')
+            if event in ("swipe", "pinch", "longpress"):
+                self._gestures[event] = True
+                if self._app and self._app._running:
+                    self._eval_js(self._render_gesture_js())
+            if event == "breakpoint" and self._app and self._app._running:
+                self._eval_js(f'iskg_register_breakpoint_listener("{self._id}");')
 
     def unbind(self, event: str) -> None:
         """Remove a previously bound event callback."""
@@ -1182,6 +1244,10 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         return False
 
     def _handle_bridge_event(self, event_name: str, event_data: Any) -> str | None:
+        if event_name == "click" and self.takefocus:
+            app = self._app
+            if app is not None:
+                app._focused_widget = self
         if event_name == "drop" and "<<Drop>>" in self._bindings:
             cb = self._bindings["<<Drop>>"]
             result = cb(event_data)
@@ -1339,6 +1405,11 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         disabled = self._config_dict.get("disabled")
         if disabled is not None:
             parts.append(f'iskg_set_enabled("{self._id}",{"false" if disabled else "true"});')
+        readonly = self._config_dict.get("readonly")
+        if readonly is not None:
+            parts.append(
+                f'iskg_set_attr("{self._id}","readonly",{"true" if readonly else "false"});'
+            )
         return "".join(parts) if parts else ""
 
     def _render_attrs(self) -> str:
@@ -1346,6 +1417,8 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         attrs = ""
         if self._config_dict.get("disabled"):
             attrs += " disabled"
+        if self._config_dict.get("readonly") or self.state == "readonly":
+            attrs += ' aria-readonly="true" class="iskg-readonly"'
         if self._config_dict.get("draggable"):
             attrs += ' draggable="true"'
         if self._config_dict.get("takefocus", self._default_takefocus()):

@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from iskg import Label, Widget
+from iskg import Button, Entry, Label, Widget
 from iskg.app import (
     _HANDLERS,
     _JSAPI,
@@ -1143,6 +1143,74 @@ class TestTestLoop:
         assert calls == [1]
         assert app._running is False
         assert app._window is None
+
+    def test_focus_next_widget_wraps(self):
+        app = Application("t")
+        e1 = Entry(text="a")
+        e2 = Entry(text="b")
+        btn = Button(text="Go")
+        app.add(e1)
+        app.add(e2)
+        app.add(btn)
+        _loop = app.test_loop()
+        e1.focus()
+        assert app._focused_widget is e1
+        app.focus_next_widget()
+        assert app._focused_widget is e2
+        app.focus_next_widget()
+        assert app._focused_widget is btn
+        app.focus_next_widget()  # wrap around
+        assert app._focused_widget is e1
+
+    def test_focus_prev_widget_wraps(self):
+        app = Application("t")
+        e1 = Entry(text="a")
+        e2 = Entry(text="b")
+        btn = Button(text="Go")
+        app.add(e1)
+        app.add(e2)
+        app.add(btn)
+        _loop = app.test_loop()
+        btn.focus()
+        assert app._focused_widget is btn
+        app.focus_prev_widget()
+        assert app._focused_widget is e2
+        app.focus_prev_widget()
+        assert app._focused_widget is e1
+        app.focus_prev_widget()  # wrap around
+        assert app._focused_widget is btn
+
+    def test_focus_next_with_no_initial_focus_picks_first(self):
+        app = Application("t")
+        e1 = Entry(text="a")
+        e2 = Entry(text="b")
+        app.add(e1)
+        app.add(e2)
+        _loop = app.test_loop()
+        app.focus_next_widget()
+        assert app._focused_widget is e1
+
+    def test_default_button_id_detected_on_add(self):
+        app = Application("t")
+        btn1 = Button(text="One")
+        btn2 = Button(text="Two", default=True)
+        btn3 = Button(text="Three", default=True)
+        app.add(btn1)
+        app.add(btn2)
+        app.add(btn3)
+        # first default button wins
+        assert app._default_button_id == btn2._id
+        html = app._build_html()
+        assert "iskg_default_button" in html
+        assert btn2._id in html
+
+    def test_build_html_no_default_button(self):
+        app = Application("t")
+        app.add(Button(text="One"))
+        app.add(Button(text="Two"))
+        assert app._default_button_id is None
+        html = app._build_html()
+        assert "iskg_default_button" not in html
 
 
 # ── _build_html with widgets ──────────────────────────────────────────

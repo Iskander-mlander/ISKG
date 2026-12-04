@@ -17,6 +17,17 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.38
+
+**Roadmap completo** — 18 items mayores (C1-C6, M1-M8, L1, L3-L5):
+
+* **Corto plazo (C1-C6)**: Entry `show_clear`/`maxlength`/`password`, Tab navigation, Button `image`/`default`, ListBox/TreeView multiselección, ComboBox placeholder/iconos, estados `enabled`/`readonly` consistentes
+* **Medio plazo (M1-M8)**: `GanttChart`, `BarChart`/`PieChart` multi-series/legend/tooltips, `Card`/`Accordion`/`Breadcrumb`/`Pagination`, `CodeEditor` (Prism.js), `Terminal` (xterm.js), `JSONEditor`, `MarkdownViewer` (marked.js), `Chip`, MDI real (`MdiArea`/`MdiSubWindow` con resize/minimize/maximize/Z-order/window menu), Drag&Drop interno (`draggable=True`/`<<Drop>>`), Undo/Redo stack (`UndoStack`, `SetAttrCommand`, `UndoButton`/`RedoButton`/`UndoRedoBar`), Animaciones (`Animate` fade/slide/scale), Gestos touch (swipe/pinch/longpress), Responsive breakpoints (`Responsive` widget)
+* **Largo plazo (L1, L3-L5)**: Headless/offscreen (`Application.run(headless=True)`, pytest fixtures), pyright strict CI (0 errors), Sphinx docs API completa (0 warnings), I18n 8 idiomas (JSON catalogs, `format_number`/`format_date`)
+* **Descartado**: L2 (PyInstaller bundle) — decisión usuario
+
+* **101 widgets** (era 71), 1019 tests (era 939), `ruff`/`pyright` limpios
+
 ## What's new in 0.4.17
 
 * **Frames never cover their widgets again** — content-minimum
@@ -87,12 +98,12 @@ See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
 ## Features
 
-- **71 widgets** across 5 families:
+- **101 widgets** across 5 families:
   *inputs* (Button, Entry, CheckBox, RadioButton, ComboBox, Slider, Scale, SpinBox, ToggleSwitch, RangeSlider, SearchCtrl, ColorPicker, FontPicker, DirectoryPicker, ImagePicker, DatePicker, TimePicker, DateTimePicker, Calendar),
-  *display* (Label, IconLabel, ImageBox, ProgressBar, ProgressCircle, RadialGauge, Knob, LEDDisplay, IndicatorLED, StatusBar, Spinner, Clock, Badge, Avatar, Carousel, RichText, Text, LogViewer, Tooltip, MarkdownViewer),
-  *charts* (BarChart, PieChart, ScatterPlot, Heatmap, Sparkline, TimeSeriesGraph, Canvas, GraphicsView),
-  *containers* (Frame, ScrolledFrame, Notebook, TabBar, PanedWindow, Box, HBox, VBox, Spacer, Separator, ToolBar, MdiArea, MdiSubWindow, Modal, DropTarget, FileBrowser, ScrollBar),
-  *data & infra* (ListBox, DataGrid, TreeView, MenuBar, MessageDialog, PropertyGrid, CommandPalette).
+  *display* (Label, IconLabel, ImageBox, ProgressBar, ProgressCircle, RadialGauge, Knob, LEDDisplay, IndicatorLED, StatusBar, Spinner, Clock, Badge, Avatar, Carousel, RichText, Text, LogViewer, Tooltip, MarkdownViewer, Animate, Responsive),
+  *charts* (BarChart, PieChart, ScatterPlot, Heatmap, GanttChart, Sparkline, TimeSeriesGraph, Canvas, GraphicsView),
+  *containers* (Frame, ScrolledFrame, Notebook, TabBar, PanedWindow, Box, HBox, VBox, Spacer, Separator, ToolBar, MdiArea, MdiSubWindow, Modal, DropTarget, FileBrowser, ScrollBar, Card, Accordion, Breadcrumb, Pagination, Chip),
+  *data & infra* (ListBox, DataGrid, TreeView, MenuBar, MessageDialog, PropertyGrid, CommandPalette, CodeEditor, Terminal, JSONEditor, SystemTray, Toast, UndoRedoBar, UndoStack, UndoButton, RedoButton, SetAttrCommand).
 - **16 built-in themes** (`app.set_theme("dracula")`, `iskg themes`), switchable at runtime — plus a custom theme registry.
 - **`iskg` CLI** with `iskg new`, `iskg run`, `iskg check`, `iskg bundle --standalone|--exe`, and introspection commands (`iskg info`, `iskg widgets`, `iskg themes`).
 - **Form validation** (`Form` + 8 validators: `Required`, `Range`, `Length`, `Pattern`, `Email`, `URL`, `Number`, `Custom`).

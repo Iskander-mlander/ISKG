@@ -20,8 +20,10 @@ from __future__ import annotations
 import contextlib
 import datetime as _dt
 import gettext as _gettext
+import json as _json
 import locale as _locale
 import os
+import pathlib as _pathlib
 from collections.abc import Callable
 
 _BUILTIN_EN: dict[str, str] = {
@@ -174,7 +176,28 @@ def use_language(lang: str):
         set_language(prev)
 
 
-# ── Locale-aware formatters ────────────────────────────────────────────
+# ── Auto-load builtin catalogues ───────────────────────────────────────
+
+_LOCALES_DIR = _pathlib.Path(__file__).parent / "locales"
+_LANG_TO_LOCALE: dict[str, str] = {
+    "en": "en_US.UTF-8",
+    "es": "es_ES.UTF-8",
+    "fr": "fr_FR.UTF-8",
+    "de": "de_DE.UTF-8",
+    "pt_BR": "pt_BR.UTF-8",
+    "zh_CN": "zh_CN.UTF-8",
+    "ja": "ja_JP.UTF-8",
+    "ru": "ru_RU.UTF-8",
+}
+
+for _p in sorted(_LOCALES_DIR.glob("*.json")):
+    _lang = _p.stem
+    try:
+        with open(_p, encoding="utf-8") as _f:
+            _data = _json.load(_f)
+        _TRANSLATORS.setdefault(_lang, {}).update(_data)
+    except Exception:
+        pass
 
 
 def format_number(
@@ -182,14 +205,16 @@ def format_number(
     *,
     decimals: int = 2,
     thousands_sep: bool = True,
+    lang: str | None = None,
 ) -> str:
-    """Format a number using the current locale, or fall back to a
-    sensible default.
-    """
+    """Format a number using the current (or given) language locale."""
+    lang = lang or _CURRENT_LANG
+    locale_name = _LANG_TO_LOCALE.get(lang, "en_US.UTF-8")
     if thousands_sep:
         try:
+            _locale.setlocale(_locale.LC_NUMERIC, locale_name)
             return _locale.format_string(f"%.{decimals}f", value, grouping=True)
-        except (ValueError, _locale.Error):
+        except (_locale.Error, ValueError):
             pass
     return f"{value:,.{decimals}f}" if thousands_sep else f"{value:.{decimals}f}"
 
@@ -197,14 +222,29 @@ def format_number(
 def format_date(
     dt: _dt.date | _dt.datetime,
     fmt: str = "%x",
+    *,
+    lang: str | None = None,
 ) -> str:
-    """Format a date in the current locale."""
+    """Format a date in the current (or given) language locale."""
+    lang = lang or _CURRENT_LANG
+    locale_name = _LANG_TO_LOCALE.get(lang, "en_US.UTF-8")
     try:
+        _locale.setlocale(_locale.LC_TIME, locale_name)
         return dt.strftime(fmt)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, _locale.Error):
         return str(dt)
 
 
 def detect_locale() -> str:
-    """Try to detect the system locale (LANG environment variable)."""
-    return os.environ.get("LANG", "en_US.UTF-8").split(".")[0].split("_")[0]
+    """Try to detect the system locale and map to an available language."""
+    raw = os.environ.get("LANG", "en_US.UTF-8")
+    code = raw.split(".")[0]
+    # Try exact match (e.g. pt_BR)
+    if code in _TRANSLATORS:
+        return code
+    # Try language part only
+    lang = code.split("_")[0]
+    for avail in _TRANSLATORS:
+        if avail.split("_")[0] == lang:
+            return avail
+    return "en"

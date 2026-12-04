@@ -1,16 +1,19 @@
 """All widget classes re-exported for convenient access via ``iskg.widgets``."""
 
 from ._advanced import (
+    CodeEditor,
     CommandPalette,
     GraphicsView,
+    JSONEditor,
     MarkdownViewer,
     PropertyGrid,
-    render_markdown,
+    Terminal,
 )
 from ._calendar import Calendar, DateTimePicker, TimePicker
 from ._canvas import Canvas, Knob
 from ._charts import Sparkline, TimeSeriesGraph
-from ._charts2 import BarChart, Heatmap, PieChart, ScatterPlot
+from ._charts2 import BarChart, GanttChart, Heatmap, PieChart, ScatterPlot
+from ._composites import Accordion, Breadcrumb, Card, Pagination
 from ._containers import Frame, Notebook, PanedWindow, ScrollBar, ScrolledFrame, Separator, Spacer
 from ._controls import (
     Button,
@@ -48,11 +51,12 @@ from ._files import FileBrowser
 from ._layout import Box, HBox, VBox
 from ._logview import LogViewer
 from ._menus import Menu, MenuBar, MenuItem
-from ._misc import Tooltip
+from ._misc import Animate, Responsive, Tooltip
 from ._pickers import (
     Avatar,
     Badge,
     Carousel,
+    Chip,
     DirectoryPicker,
     FontPicker,
     ImagePicker,
@@ -65,10 +69,13 @@ from ._text import RichText, Text
 from ._toolbar import (
     MdiArea,
     MdiSubWindow,
+    RedoButton,
     SetAttrCommand,
     SystemTray,
     ToolBar,
+    UndoButton,
     UndoCommand,
+    UndoRedoBar,
     UndoStack,
 )
 
@@ -101,6 +108,8 @@ __all__ = [
     "ToggleSwitch",
     "StatusBar",
     "Tooltip",
+    "Animate",
+    "Responsive",
     "Spacer",
     "ImageBox",
     "IconLabel",
@@ -135,10 +144,22 @@ __all__ = [
     "Carousel",
     "Avatar",
     "Badge",
+    "Chip",
+    "Card",
+    "Accordion",
+    "Breadcrumb",
+    "Pagination",
     "Spinner",
     "ProgressCircle",
     "Toast",
+    "UndoStack",
+    "UndoCommand",
+    "SetAttrCommand",
+    "UndoButton",
+    "RedoButton",
+    "UndoRedoBar",
     "BarChart",
+    "GanttChart",
     "PieChart",
     "ScatterPlot",
     "Heatmap",
@@ -156,5 +177,8 @@ __all__ = [
     "CommandPalette",
     "MarkdownViewer",
     "GraphicsView",
+    "CodeEditor",
+    "Terminal",
+    "JSONEditor",
     "render_markdown",
 ]

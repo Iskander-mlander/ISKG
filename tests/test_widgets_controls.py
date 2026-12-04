@@ -3,11 +3,13 @@ from iskg import (
     CheckBox,
     ComboBox,
     Entry,
+    Label,
     RadioButton,
     Scale,
     Slider,
     SpinBox,
     ToggleSwitch,
+    Widget,
 )
 
 
@@ -48,6 +50,45 @@ class TestButton:
         b = Button(text="Wide", width=200)
         html = b._render()
         assert "width:200px" in html
+
+    def test_image_emoji_render(self):
+        b = Button(text="Save", image="💾")
+        html = b._render()
+        assert "iskg-btn-icon" in html
+        assert "💾" in html
+
+    def test_image_file_render(self, tmp_path):
+        svg = tmp_path / "icon.svg"
+        svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        b = Button(text="Open", image=str(svg))
+        html = b._render()
+        assert "data:image/svg+xml;base64," in html
+        assert "iskg-btn-icon" in html
+
+    def test_image_resolve_file(self, tmp_path):
+        svg = tmp_path / "icon.svg"
+        svg.write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        assert Button._resolve_image(str(svg)).startswith("data:image/svg+xml;base64,")
+        assert Button._resolve_image("🚀") == "🚀"
+        assert Button._resolve_image("") == ""
+
+    def test_default_true(self):
+        b = Button(text="OK", default=True)
+        assert b.default is True
+        assert b._is_default_button is True
+
+    def test_default_false_by_default(self):
+        b = Button(text="Cancel")
+        assert b.default is False
+        assert not hasattr(b, "_is_default_button")
+
+    def test_default_setter(self):
+        b = Button(text="X")
+        b.default = True
+        assert b.default is True
+        assert b._is_default_button is True
+        b.default = False
+        assert b.default is False
 
 
 class TestEntry:
@@ -100,6 +141,36 @@ class TestEntry:
         e = Entry(text="a", justify="right")
         html = e._render()
         assert "text-align:right" in html
+
+    def test_show_clear_default_false(self):
+        e = Entry(text="a")
+        assert e.show_clear is False
+
+    def test_show_clear_render_with_text(self):
+        e = Entry(text="val", show_clear=True)
+        html = e._render()
+        assert "iskg-entry-wrap" in html
+        assert "iskg-entry-clear" in html
+        assert f'id="{e._id}-clear"' in html
+        assert (
+            f'id="{e._id}-clear" class="iskg-entry-clear" style="display:' in html
+        )  # clear visible when text present
+
+    def test_show_clear_render_empty(self):
+        e = Entry(text="", show_clear=True)
+        html = e._render()
+        assert "iskg-entry-clear" in html
+        assert f'id="{e._id}-clear"' in html
+        assert (
+            f'id="{e._id}-clear" class="iskg-entry-clear" style="display:none;' in html
+        )  # clear hidden when empty
+
+    def test_show_clear_setter(self):
+        e = Entry(text="a")
+        e.show_clear = True
+        assert e.show_clear is True
+        e.show_clear = False
+        assert e.show_clear is False
 
 
 class TestCheckBox:
@@ -289,3 +360,92 @@ class TestScaleExtended:
         sc = Scale(value=50, orient="vertical")
         html = sc._render()
         assert "iskg-slider-vert" in html
+
+
+class TestComboBoxC5:
+    def test_placeholder_when_no_selection(self):
+        cb = ComboBox(values=["A", "B"], current=-1, placeholder="Choose…")
+        html = cb._render()
+        assert "iskg-cb-placeholder" in html
+        assert "Choose…" in html
+
+    def test_placeholder_not_shown_when_selected(self):
+        cb = ComboBox(values=["A", "B"], current=0, placeholder="Choose…")
+        html = cb._render()
+        assert "iskg-cb-placeholder" not in html
+        assert "A" in html
+
+    def test_placeholder_property_setter(self):
+        cb = ComboBox(values=["A", "B"])
+        cb.placeholder = "Pick one"
+        assert cb.placeholder == "Pick one"
+
+    def test_item_with_icon_render(self):
+        cb = ComboBox(values=[{"text": "Save", "icon": "💾"}, "Open"])
+        html = cb._render()
+        assert "iskg-cb-icon" in html
+        assert "💾" in html
+        assert "Open" in html
+
+    def test_item_icon_normalized(self):
+        vals = ComboBox._normalize_values(["x", {"text": "y", "icon": "z"}])
+        assert vals == [{"text": "x", "icon": ""}, {"text": "y", "icon": "z"}]
+
+    def test_insert_policy_and_duplicates_policy(self):
+        cb = ComboBox(
+            values=["A"], insert_policy="insert_alphabetically", duplicates_policy="allow"
+        )
+        assert cb.insert_policy == "insert_alphabetically"
+        assert cb.duplicates_policy == "allow"
+
+
+class TestWidgetStateConsistency:
+    def test_label_inherits_enabled_readonly_from_base(self):
+        w = Label(text="hi")
+        assert w.enabled is True
+        assert w.readonly is False
+        w.enabled = False
+        assert w.enabled is False
+        assert w._config_dict["disabled"] is True
+        w.enabled = True
+        assert w.enabled is True
+        assert w._config_dict["disabled"] is False
+        w.readonly = True
+        assert w.readonly is True
+        assert w.state == "readonly"
+        w.readonly = False
+        assert w.readonly is False
+
+    def test_button_enabled_readonly(self):
+        b = Button(text="OK")
+        assert b.enabled is True
+        b.enabled = False
+        assert b.enabled is False
+        assert b.state == "disabled"
+        b.enabled = True
+        assert b.enabled is True
+        assert b.state == "normal"
+        b.readonly = True
+        assert b.readonly is True
+        assert b.state == "readonly"
+        b.readonly = False
+        assert b.readonly is False
+
+    def test_entry_enabled_readonly(self):
+        e = Entry(text="a")
+        assert e.enabled is True
+        e.readonly = True
+        assert e.readonly is True
+        assert e.state == "readonly"
+        e.readonly = False
+        assert e.readonly is False
+
+    def test_widget_base_abstract_no_enabled_attr_error(self):
+        # Widget base exposes enabled/readonly without raising.
+        w = Widget()
+        assert hasattr(w, "enabled")
+        assert hasattr(w, "readonly")
+        w.enabled = False
+        assert w.enabled is False
+        w.readonly = True
+        assert w.readonly is True

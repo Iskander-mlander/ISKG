@@ -381,7 +381,7 @@ class Carousel(Widget):
 
     Args:
         parent: parent widget.
-        items: list of widgets (or strings, which become ``<div>``s).
+        items: list of widgets (or strings, which become ``<div>`` elements).
         loop: if ``True`` wrap around at the ends.
         autoplay_ms: auto-advance interval in ms (``0`` disables).
         command: optional ``(index) -> None`` callback when the page
@@ -590,6 +590,105 @@ class Badge(Widget):
         variant = self._config_dict.get("variant", "default")
         attrs = self._render_attrs()
         return f'<span id="{self._id}" class="iskg-badge {variant}" {attrs}>{text}</span>'
+
+
+class Chip(Widget):
+    """A small selectable/removable pill-shaped chip.
+
+    Config options: ``text``, ``variant`` (``"default"``, ``"success"``,
+    ``"warn"``, ``"error"``), ``removable`` (bool: shows a small × to remove
+    the chip), ``selected`` (bool: highlighted selected state).
+
+    Emits a ``remove`` event when the × is clicked (only when ``removable``).
+    """
+
+    def __init__(
+        self,
+        parent: Widget | None = None,
+        text: str = "",
+        variant: str = "default",
+        removable: bool = False,
+        selected: bool = False,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(parent, **kwargs)
+        self._config_dict["text"] = text
+        if variant not in ("default", "success", "warn", "error"):
+            variant = "default"
+        self._config_dict["variant"] = variant
+        self._config_dict["removable"] = bool(removable)
+        self._config_dict["selected"] = bool(selected)
+
+    @property
+    def text(self) -> str:
+        return self._config_dict.get("text", "")
+
+    @text.setter
+    def text(self, v: str) -> None:
+        self._config_dict["text"] = str(v)
+        self._sync()
+
+    @property
+    def variant(self) -> str:
+        return self._config_dict.get("variant", "default")
+
+    @variant.setter
+    def variant(self, v: str) -> None:
+        if v not in ("default", "success", "warn", "error"):
+            v = "default"
+        self._config_dict["variant"] = v
+        self._sync()
+
+    @property
+    def removable(self) -> bool:
+        return self._config_dict.get("removable", False)
+
+    @removable.setter
+    def removable(self, v: bool) -> None:
+        self._config_dict["removable"] = bool(v)
+        self._sync()
+
+    @property
+    def selected(self) -> bool:
+        return self._config_dict.get("selected", False)
+
+    @selected.setter
+    def selected(self, v: bool) -> None:
+        self._config_dict["selected"] = bool(v)
+        self._sync()
+
+    def _render(self) -> str:
+        text = self._config_dict.get("text", "")
+        variant = self._config_dict.get("variant", "default")
+        removable = self._config_dict.get("removable", False)
+        selected = self._config_dict.get("selected", False)
+        attrs = self._render_attrs()
+        cls = "iskg-chip"
+        if variant != "default":
+            cls += f" {variant}"
+        if selected:
+            cls += " selected"
+        if removable:
+            cls += " removable"
+        remove_btn = (
+            '<button class="iskg-chip-remove" aria-label="Remove" '
+            "onclick=\"event.stopPropagation();iskg_bridge_event('"
+            + self._id
+            + "','remove','');\">×</button>"
+            if removable
+            else ""
+        )
+        return (
+            f'<span id="{self._id}" class="{cls}" {attrs}><span>{text}</span>{remove_btn}</span>'
+        )
+
+    def _render_js(self) -> str:
+        return f'''document.getElementById("{self._id}").onclick=function(){{
+  iskg_bridge_event("{self._id}","click","");
+}};'''
+
+    def _default_takefocus(self) -> bool:
+        return True
 
 
 class Spinner(Widget):

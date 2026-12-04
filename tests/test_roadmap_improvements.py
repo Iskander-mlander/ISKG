@@ -111,7 +111,11 @@ class TestAppIcon:
 
     def test_no_icon_passed_when_unset(self):
         app = Application()
-        assert app._resolve_icon() is None
+        icon = app._resolve_icon()
+        # Should return default icon if available, None otherwise
+        if icon is not None:
+            assert os.path.isfile(icon)
+            assert icon.endswith("icon.png")
 
 
 # ── 6b. WebKit render-path env vars ────────────────────────────────

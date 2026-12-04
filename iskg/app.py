@@ -296,6 +296,13 @@ class Application:
         )
         self._after_thread.start()
         _HANDLERS["__iskg_global__"] = self._handle_global_event
+        _HANDLERS["__iskg_focus__"] = self._handle_focus_event
+        # Last widget that received keyboard focus (used for Tab traversal).
+        self._focused_widget: Widget | None = None
+        # Id of the default button activated by ``Enter`` (first wins).
+        self._default_button_id: str | None = None
+        # Global undo/redo stack shared by widgets that bind to it.
+        self._undo_stack: Any = None
 
     def add(self, widget: Widget) -> Widget:
         """Register a root-level widget with the application.
@@ -313,6 +320,8 @@ class Application:
                     # HTML so the first _sync() after mount does not
                     # re-emit bytes that are already in the DOM.
                     w._prime_style_cache()
+                    if self._default_button_id is None and getattr(w, "_is_default_button", False):
+                        self._default_button_id = w._id
             self.emit("widget-created", widget._id)
         return widget
 
@@ -471,6 +480,49 @@ class Application:
             return "break"
         return None
 
+    def _collect_all_focusable(self) -> list[Widget]:
+        """All focusable widgets across every root, in tree order."""
+        result: list[Widget] = []
+        for root in self._root_widgets:
+            for _, w in root._collect_widgets():
+                if isinstance(w, Widget) and w.takefocus and not w._destroyed:
+                    result.append(w)
+        return result
+
+    def _handle_focus_event(self, event_name: str, event_data: Any) -> str | None:
+        """Handle Tab / Shift+Tab focus traversal from the JS bridge."""
+        if event_name == "tabnext":
+            self.focus_next_widget()
+        elif event_name == "tabprev":
+            self.focus_prev_widget()
+        return None
+
+    def focus_next_widget(self) -> None:
+        """Move keyboard focus to the next focusable widget (Tab)."""
+        chain = self._collect_all_focusable()
+        if not chain:
+            return
+        cur = self._focused_widget
+        if cur is None or cur not in chain:
+            nxt = chain[0]
+        else:
+            idx = chain.index(cur)
+            nxt = chain[(idx + 1) % len(chain)]
+        nxt.focus()
+
+    def focus_prev_widget(self) -> None:
+        """Move keyboard focus to the previous focusable widget (Shift+Tab)."""
+        chain = self._collect_all_focusable()
+        if not chain:
+            return
+        cur = self._focused_widget
+        if cur is None or cur not in chain:
+            nxt = chain[-1]
+        else:
+            idx = chain.index(cur)
+            nxt = chain[(idx - 1) % len(chain)]
+        nxt.focus()
+
     def title(self, text: str | None = None) -> str:
         """Get or set the window title."""
         if text is not None:
@@ -576,9 +628,15 @@ class Application:
         ``GLib.GError`` inside the GTK ``activate`` callback, the window is
         never created and ``run()`` blocks forever. Validate the path up
         front so a bad icon degrades to "no icon" instead of a hung app.
+
+        If no icon is set by the user, fall back to the ISKG default icon.
         """
         icon = self._icon
         if not icon:
+            # Default ISKG icon
+            default_icon = os.path.join(os.path.dirname(__file__), "examples", "icon.png")
+            if os.path.isfile(default_icon):
+                return default_icon
             return None
         if os.path.isfile(icon):
             return icon
@@ -616,7 +674,7 @@ class Application:
         """
         return self._window_min
 
-    def run(self, extra_js: str = "") -> None:
+    def run(self, extra_js: str = "", *, headless: bool = False) -> TestLoop | None:
         """Open the window and start the application main loop.
 
         Blocks until the window is closed. Redirects GTK stderr warnings
@@ -626,7 +684,12 @@ class Application:
 
         Args:
             extra_js: additional JavaScript to execute on startup (e.g. tooltip init code).
+            headless: if True, run in headless mode without a native window
+                     (returns a :class:`TestLoop` for inspection). Default False.
         """
+        if headless:
+            return self.test_loop()
+
         from ._vendor import try_import
 
         try_import("webview", "pywebview>=5.0")
@@ -815,6 +878,7 @@ class Application:
             extra_css=self._extra_css,
             theme_name=self._theme_name,
             font_ids=self._font_ids,
+            default_button_id=self._default_button_id,
         )
         if not self._scanlines:
             html = html.replace('<div id="iskg-scanlines"></div>', "")
@@ -1034,6 +1098,23 @@ class Application:
     def current_theme(self) -> str:
         """Return the name of the currently active theme."""
         return self._theme_name
+
+    @property
+    def undo_stack(self) -> Any:
+        """Global :class:`UndoStack` shared by widgets bound to it.
+
+        Created lazily on first access so applications that never use
+        undo/redo pay no cost.
+        """
+        if self._undo_stack is None:
+            from .widgets._toolbar import UndoStack
+
+            self._undo_stack = UndoStack()
+        return self._undo_stack
+
+    @undo_stack.setter
+    def undo_stack(self, stack: Any) -> None:
+        self._undo_stack = stack
 
     def register_theme(self, name: str, overrides: dict[str, str]) -> Application:
         """Register a new theme for runtime use.

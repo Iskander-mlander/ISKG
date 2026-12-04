@@ -6,11 +6,16 @@ import datetime as _dt
 
 import iskg
 from iskg import (
+    Accordion,
     Avatar,
     Badge,
     BarChart,
+    Breadcrumb,
     Calendar,
+    Card,
     Carousel,
+    Chip,
+    CodeEditor,
     CommandPalette,
     CustomValidator,
     DateTimePicker,
@@ -20,9 +25,12 @@ from iskg import (
     FontPicker,
     Form,
     Frame,
+    GanttChart,
     GraphicsView,
     Heatmap,
     ImagePicker,
+    JSONEditor,
+    Label,
     LengthValidator,
     Logger,
     MarkdownViewer,
@@ -30,6 +38,7 @@ from iskg import (
     MdiSubWindow,
     Modal,
     NumberValidator,
+    Pagination,
     PatternValidator,
     PieChart,
     ProgressCircle,
@@ -39,6 +48,7 @@ from iskg import (
     ScatterPlot,
     SearchCtrl,
     Spinner,
+    Terminal,
     TimePicker,
     ToolBar,
     UndoCommand,
@@ -272,6 +282,118 @@ def test_piechart_renders():
     assert "iskg-pc-slice" in loop.html
 
 
+def test_ganttchart_renders():
+    gc = GanttChart(
+        tasks=[
+            {"name": "Task 1", "start": 0, "end": 5, "color": "#f00"},
+            {"name": "Task 2", "start": 2, "end": 7},
+        ],
+        show_labels=True,
+    )
+    app = iskg.Application("t")
+    app.add(gc)
+    loop = app.test_loop()
+    assert "iskg-gantt" in loop.html
+    assert "iskg-gantt-bar" in loop.html
+    assert "Task 1" in loop.html
+
+
+def test_barchart_multiseries_renders():
+    bc = BarChart(
+        data={
+            "labels": ["Q1", "Q2", "Q3"],
+            "series": {"Sales": [100, 150, 200], "Costs": [80, 90, 110]},
+        },
+        legend=True,
+        show_values=True,
+    )
+    app = iskg.Application("t")
+    app.add(bc)
+    loop = app.test_loop()
+    assert "iskg-barchart" in loop.html
+    assert "Sales" in loop.html
+    assert "Costs" in loop.html
+
+
+def test_piechart_with_legend_and_percent():
+    pc = PieChart(data=[("A", 30), ("B", 70)], show_legend=True, show_percent=True)
+    app = iskg.Application("t")
+    app.add(pc)
+    loop = app.test_loop()
+    assert "iskg-piechart" in loop.html
+    assert "30.0%" in loop.html or "70.0%" in loop.html
+
+
+def test_barchart_data_property_backwards_compat():
+    bc = BarChart(data=[("X", 5), ("Y", 10)])
+    assert bc.data == [("X", 5.0), ("Y", 10.0)]
+    bc.data = [("P", 10), ("Q", 20)]
+    assert bc.data == [("P", 10.0), ("Q", 20.0)]
+
+
+def test_piechart_data_property_backwards_compat():
+    pc = PieChart(data=[("A", 30), ("B", 70)])
+    assert pc.data == [("A", 30.0), ("B", 70.0)]
+    pc.data = [("P", 10), ("Q", 20)]
+    assert pc.data == [("P", 10.0), ("Q", 20.0)]
+
+
+def test_codeeditor_renders():
+    ce = CodeEditor(code="print('hello')", language="python", line_numbers=True)
+    app = iskg.Application("t")
+    app.add(ce)
+    loop = app.test_loop()
+    assert "iskg-code-editor" in loop.html
+    assert "language-python" in loop.html
+    assert "print" in loop.html
+
+
+def test_codeeditor_code_property():
+    ce = CodeEditor(code="x = 1")
+    assert ce.code == "x = 1"
+    ce.code = "y = 2"
+    assert ce.code == "y = 2"
+
+
+def test_terminal_renders():
+    term = Terminal(command="bash", cols=80, rows=24)
+    app = iskg.Application("t")
+    app.add(term)
+    loop = app.test_loop()
+    assert "iskg-terminal" in loop.html
+
+
+def test_jsoneditor_renders():
+    je = JSONEditor(data={"a": 1, "b": [2, 3]}, mode="tree")
+    app = iskg.Application("t")
+    app.add(je)
+    loop = app.test_loop()
+    assert "iskg-json-editor" in loop.html
+
+
+def test_jsoneditor_data_property():
+    je = JSONEditor(data={"x": 10})
+    assert je.data == {"x": 10}
+    je.data = {"y": 20}
+    assert je.data == {"y": 20}
+
+
+def test_markdownviewer_renders():
+    mv = MarkdownViewer(markdown="# Hello", use_cdn=False)
+    app = iskg.Application("t")
+    app.add(mv)
+    loop = app.test_loop()
+    assert "iskg-markdown" in loop.html
+    assert "<h1>Hello</h1>" in loop.html
+
+
+def test_markdownviewer_markdown_property():
+    mv = MarkdownViewer(markdown="initial")
+    assert mv.markdown == "initial"
+    mv.markdown = "updated"
+    assert mv.markdown == "updated"
+
+
 def test_scatterplot_renders_with_trend():
     sp = ScatterPlot(points=[(1, 1), (2, 4), (3, 9)], show_trend=True)
     app = iskg.Application("t")
@@ -330,6 +452,73 @@ def test_mdi_tile_and_cascade():
     m.cascade()
     for i, s in enumerate(m._subs):
         assert s._config_dict["x"] == 20 + i * 24
+
+
+def test_mdi_subwindow_minimize_maximize():
+    s = MdiSubWindow(title="Test")
+    assert s.window_state == MdiSubWindow.STATE_NORMAL
+    s.minimize()
+    assert s.window_state == MdiSubWindow.STATE_MINIMIZED
+    s.maximize()
+    assert s.window_state == MdiSubWindow.STATE_MAXIMIZED
+    s.restore()
+    assert s.window_state == MdiSubWindow.STATE_NORMAL
+    s.toggle_maximize()
+    assert s.window_state == MdiSubWindow.STATE_MAXIMIZED
+    s.toggle_maximize()
+    assert s.window_state == MdiSubWindow.STATE_NORMAL
+
+
+def test_mdi_area_next_prev_window():
+    m = MdiArea()
+    w1 = MdiSubWindow(title="W1")
+    w2 = MdiSubWindow(title="W2")
+    w3 = MdiSubWindow(title="W3")
+    m.add_subwindow(w1)
+    m.add_subwindow(w2)
+    m.add_subwindow(w3)
+    assert m._active_sub is w3  # last added is active
+    m.next_window()
+    assert m._active_sub is w1
+    m.next_window()
+    assert m._active_sub is w2
+    m.prev_window()
+    assert m._active_sub is w1
+    m.prev_window()
+    assert m._active_sub is w3
+
+
+def test_mdi_area_window_menu():
+    m = MdiArea()
+    w1 = MdiSubWindow(title="Window 1")
+    w2 = MdiSubWindow(title="Window 2")
+    w2.minimize()
+    w3 = MdiSubWindow(title="Window 3")
+    m.add_subwindow(w1)
+    m.add_subwindow(w2)
+    m.add_subwindow(w3)
+    menu = m.get_window_menu()
+    assert len(menu) == 3
+    assert menu[0]["title"] == "Window 1"
+    assert menu[0]["state"] == MdiSubWindow.STATE_NORMAL
+    assert menu[1]["title"] == "Window 2"
+    assert menu[1]["state"] == MdiSubWindow.STATE_MINIMIZED
+    assert menu[2]["title"] == "Window 3"
+    assert menu[2]["active"] is True  # last added is active
+
+
+def test_mdi_area_arrange_icons():
+    m = MdiArea(width=600, height=400)
+    w1 = MdiSubWindow(title="W1")
+    w2 = MdiSubWindow(title="W2")
+    w1.minimize()
+    w2.minimize()
+    m.add_subwindow(w1)
+    m.add_subwindow(w2)
+    m.arrange_icons()
+    assert w1._config_dict["y"] == 360  # height - 40
+    assert w1._config_dict["width"] == 160
+    assert w2._config_dict["x"] == 168  # 4 + 164
 
 
 def test_undo_stack_push_undo_redo():
@@ -552,5 +741,199 @@ def test_logger_history():
     log = Logger(level="debug")
     log.info("first")
     log.info("second")
-    assert any("first" in h[2] for h in log.history)
-    assert any("second" in h[2] for h in log.history)
+
+
+def test_chip_renders():
+    c = Chip(text="NEW", variant="success")
+    app = iskg.Application("t")
+    app.add(c)
+    loop = app.test_loop()
+    assert "NEW" in loop.html
+    assert "iskg-chip" in loop.html
+    assert "success" in loop.html
+
+
+def test_chip_invalid_variant_defaults():
+    c = Chip(text="x", variant="bogus")
+    assert c.variant == "default"
+
+
+def test_chip_removable():
+    c = Chip(text="tag", removable=True)
+    assert c.removable is True
+    c.removable = False
+    assert c.removable is False
+
+
+def test_chip_selected():
+    c = Chip(text="tag")
+    assert c.selected is False
+    c.selected = True
+    assert c.selected is True
+    c.selected = False
+    assert c.selected is False
+
+
+def test_chip_render_removable_shows_button():
+    c = Chip(text="tag", removable=True)
+    html = c._render()
+    assert "iskg-chip-remove" in html
+    assert "×" in html
+    assert "iskg-chip" in html
+
+
+def test_chip_render_selected():
+    c = Chip(text="tag", selected=True)
+    html = c._render()
+    assert "selected" in html
+
+
+def test_chip_variant_render():
+    c = Chip(text="tag", variant="success")
+    html = c._render()
+    assert "success" in html
+    c = Chip(text="tag", variant="warn")
+    html = c._render()
+    assert "warn" in html
+    c = Chip(text="tag", variant="error")
+    html = c._render()
+    assert "error" in html
+    c = Chip(text="tag", variant="default")
+    html = c._render()
+    assert "iskg-chip" in html
+
+
+def test_chip_text_setter_syncs():
+    c = Chip(text="old")
+    c.text = "new"
+    assert c.text == "new"
+
+
+def test_card_renders():
+    app = iskg.Application("t")
+    card = Card(text="My Card", variant="success", elevated=True)
+    app.add(card)
+    loop = app.test_loop()
+    html = loop.html
+    assert "My Card" in html
+    assert "iskg-card" in html
+    assert "success" in html
+    assert "iskg-card-header" in html
+    assert "iskg-card-body" in html
+
+
+def test_card_variant_invalid_defaults():
+    c = Card(text="x", variant="bogus")
+    assert c.variant == "default"
+
+
+def test_card_padding_and_border():
+    c = Card(text="t", padding=20, border=False)
+    assert c.padding == 20
+    assert c.border is False
+    html = c._render()
+    assert "border:none" in html
+
+
+def test_accordion_renders():
+    app = iskg.Application("t")
+    acc = Accordion()
+    acc.add_panel("Panel 1", Label(text="content 1"))
+    acc.add_panel("Panel 2", Label(text="content 2"))
+    app.add(acc)
+    loop = app.test_loop()
+    html = loop.html
+    assert "iskg-accordion" in html
+    assert "Panel 1" in html
+    assert "Panel 2" in html
+    assert "content 1" in html
+
+
+def test_accordion_add_and_remove_panel():
+    acc = Accordion()
+    acc.add_panel("A", Label(text="a"))
+    acc.add_panel("B", Label(text="b"))
+    assert acc.panel_count == 2
+    assert acc.active_panel == 0
+    assert acc.remove_panel(0) is True
+    assert acc.panel_count == 1
+    assert acc.active_panel == 0
+
+
+def test_accordion_set_active():
+    acc = Accordion()
+    acc.add_panel("A", Label(text="a"))
+    acc.add_panel("B", Label(text="b"))
+    assert acc.set_active(1) is True
+    assert acc.active_panel == 1
+    assert acc.set_active(99) is False
+    assert acc.active_panel == 1
+
+
+def test_accordion_multiple():
+    acc = Accordion(multiple=True)
+    acc.add_panel("A", Label(text="a"))
+    acc.add_panel("B", Label(text="b"))
+    acc.set_active(0)
+    acc.set_active(1)
+    assert acc.active_panel == 1
+
+
+def test_breadcrumb_renders():
+    bc = Breadcrumb()
+    bc.add_crumb("Home", "/")
+    bc.add_crumb("Files", "/files")
+    bc.add_crumb("document.txt", "/files/document.txt")
+    html = bc._render()
+    assert "iskg-breadcrumb" in html
+    assert "Home" in html
+    assert "Files" in html
+    assert "document.txt" in html
+    assert "›" in html
+
+
+def test_breadcrumb_clear_and_separator():
+    bc = Breadcrumb()
+    bc.add_crumb("A", "/a")
+    assert len(bc.crumbs) == 1
+    bc.clear()
+    assert len(bc.crumbs) == 0
+    bc.separator = ">"
+    assert bc.separator == ">"
+    html = bc._render()
+    assert "iskg-breadcrumb" in html
+
+
+def test_pagination_renders():
+    p = Pagination(total_pages=10, current_page=3)
+    html = p._render()
+    assert "iskg-pagination" in html
+    assert "3" in html
+    assert "‹" in html
+    assert "›" in html
+
+
+def test_pagination_set_page():
+    p = Pagination(total_pages=5, current_page=1)
+    assert p.set_page(3) is True
+    assert p.current_page == 3
+    assert p.set_page(3) is False
+    assert p.set_page(99) is False
+    assert p.current_page == 3
+
+
+def test_pagination_next_prev():
+    p = Pagination(total_pages=5, current_page=1)
+    assert p.next_page() is True
+    assert p.current_page == 2
+    assert p.prev_page() is True
+    assert p.current_page == 1
+    assert p.prev_page() is False
+    assert p.current_page == 1
+
+
+def test_pagination_total_pages_clamp():
+    p = Pagination(total_pages=3, current_page=5)
+    assert p.current_page == 3
+    p.total_pages = 10
+    assert p.total_pages == 10

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import html as _html
+import json
 import re
 from collections.abc import Callable
 from typing import Any
@@ -371,16 +372,35 @@ def render_markdown(text: str) -> str:
 
 
 class MarkdownViewer(Widget):
-    """Read-only Markdown viewer."""
+    """Markdown viewer with full CommonMark support (via marked.js CDN).
+
+    Args:
+        parent: parent widget.
+        markdown: initial Markdown content.
+        use_cdn: if True, use marked.js from CDN for full CommonMark support.
+            If False, use built-in lightweight parser.
+        theme: CSS theme for rendered markdown (``"github"``, ``"gitlab"``, ``"none"``).
+    """
+
+    _MARKED_CDN = "https://cdn.jsdelivr.net/npm/marked@11.1.1/lib/marked.umd.min.js"
+    _THEMES = {
+        "github": "https://cdn.jsdelivr.net/npm/@primer/css@21.3.0/dist/primer.css",
+        "gitlab": "https://cdn.jsdelivr.net/npm/gitlab-css@1.0.0/dist/gitlab.css",
+        "none": "",
+    }
 
     def __init__(
         self,
         parent: Widget | None = None,
         markdown: str = "",
+        use_cdn: bool = True,
+        theme: str = "github",
         **kwargs: Any,
     ) -> None:
         super().__init__(parent, **kwargs)
         self._config_dict["markdown"] = markdown
+        self._config_dict["use_cdn"] = use_cdn
+        self._config_dict["theme"] = theme
 
     @property
     def markdown(self) -> str:
@@ -393,9 +413,40 @@ class MarkdownViewer(Widget):
 
     def _render(self) -> str:
         md = self._config_dict.get("markdown", "")
-        body = render_markdown(md)
         attrs = self._render_attrs()
+        # Fallback to built-in parser for initial render (faster, no network)
+        body = render_markdown(md)
         return f'<div id="{self._id}" class="iskg-markdown" {attrs}>{body}</div>'
+
+    def _render_js(self) -> str:
+        use_cdn = self._config_dict.get("use_cdn", True)
+        theme = self._config_dict.get("theme", "github")
+        theme_url = self._THEMES.get(theme, "")
+
+        if not use_cdn:
+            return ""
+
+        return f'''(function(){{
+  var viewer = document.getElementById("{self._id}");
+  if(!viewer)return;
+  var marked = document.createElement("script");
+  marked.src = "{self._MARKED_CDN}";
+  document.head.appendChild(marked);
+  {"var themeLink = document.createElement('link'); themeLink.rel = 'stylesheet'; themeLink.href = '" + theme_url + "'; document.head.appendChild(themeLink);" if theme_url else ""}
+  marked.onload = function() {{
+    if(window.marked) {{
+      var md = `{json.dumps(self._config_dict.get("markdown", ""))}`;
+      viewer.innerHTML = marked.parse(md);
+    }}
+  }};
+}})();'''
+
+    def _handle_bridge_event(self, event_name: str, event_data: Any) -> None:
+        if event_name == "change":
+            self._config_dict["markdown"] = str(event_data or "")
+            self._sync()
+        else:
+            super()._handle_bridge_event(event_name, event_data)
 
 
 # ─── GraphicsView (QGraphicsView equivalent) ───────────────────────────
@@ -508,5 +559,413 @@ class GraphicsView(Widget):
                 with contextlib.suppress(Exception):
                     cmd(self._config_dict["selected"])
             self._sync()
+        else:
+            super()._handle_bridge_event(event_name, event_data)
+
+
+# ─── CodeEditor ─────────────────────────────────────────────────────────
+
+
+class CodeEditor(Widget):
+    """A code editor with syntax highlighting (via Prism.js CDN).
+
+    Args:
+        parent: parent widget.
+        language: language for syntax highlighting (e.g. ``"python"``,
+            ``"javascript"``, ``"html"``, ``"css"``, ``"json"``).
+        code: initial code content.
+        line_numbers: show line numbers.
+        readonly: if True, editor is read-only.
+        theme: Prism theme (``"default"``, ``"okaidia"``, ``"tomorrow"``,
+            ``"twilight"``, ``"coy"``, ``"solarizedlight"``, ``"funky"``).
+        command: callback ``(code) -> None`` on change.
+    """
+
+    _PRISM_CDN = "https://cdn.jsdelivr.net/npm/prismjs@1.29.0"
+    _THEMES = {
+        "default": "",
+        "okaidia": "themes/prism-okaidia.min.css",
+        "tomorrow": "themes/prism-tomorrow.min.css",
+        "twilight": "themes/prism-twilight.min.css",
+        "coy": "themes/prism-coy.min.css",
+        "solarizedlight": "themes/prism-solarizedlight.min.css",
+        "funky": "themes/prism-funky.min.css",
+    }
+
+    def __init__(
+        self,
+        parent: Widget | None = None,
+        language: str = "python",
+        code: str = "",
+        line_numbers: bool = True,
+        readonly: bool = False,
+        theme: str = "default",
+        command: Callable | None = None,
+        **kwargs: Any,
+    ) -> None:
+        if command:
+            kwargs["command"] = command
+        super().__init__(parent, **kwargs)
+        self._config_dict["language"] = language
+        self._config_dict["code"] = code
+        self._config_dict["line_numbers"] = line_numbers
+        self._config_dict["readonly"] = readonly
+        self._config_dict["theme"] = theme
+        if command is not None:
+            self._config_dict["command"] = command
+
+    @property
+    def code(self) -> str:
+        return self._config_dict.get("code", "")
+
+    @code.setter
+    def code(self, v: str) -> None:
+        self._config_dict["code"] = str(v)
+        self._sync()
+
+    @property
+    def language(self) -> str:
+        return self._config_dict.get("language", "python")
+
+    @language.setter
+    def language(self, v: str) -> None:
+        self._config_dict["language"] = v
+        self._sync()
+
+    def _render(self) -> str:
+        code = _html.escape(self._config_dict.get("code", ""))
+        language = self._config_dict.get("language", "python")
+        line_numbers = self._config_dict.get("line_numbers", True)
+        readonly = self._config_dict.get("readonly", False)
+        theme = self._config_dict.get("theme", "default")
+        attrs = self._render_attrs()
+
+        ln_class = "line-numbers" if line_numbers else ""
+        ro_attr = "readonly" if readonly else ""
+        self._THEMES.get(theme, "")
+
+        return (
+            f'<div id="{self._id}" class="iskg-code-editor" {attrs}>'
+            f'<pre class="language-{language} {ln_class}"><code>{code}</code></pre>'
+            f'<textarea id="{self._id}-textarea" class="iskg-code-textarea" '
+            f'{ro_attr} style="display:none;">{code}</textarea>'
+            f"</div>"
+        )
+
+    def _render_js(self) -> str:
+        self._config_dict.get("language", "python")
+        theme = self._config_dict.get("theme", "default")
+        theme_css = self._THEMES.get(theme, "")
+        theme_link = (
+            f'<link rel="stylesheet" href="{self._PRISM_CDN}/{theme_css}">' if theme_css else ""
+        )
+
+        return f'''(function(){{
+  var editor = document.getElementById("{self._id}");
+  if(!editor)return;
+  var pre = editor.querySelector("pre");
+  var textarea = editor.querySelector(".iskg-code-textarea");
+  var prism = document.createElement("script");
+  prism.src = "{self._PRISM_CDN}/prism.min.js";
+  document.head.appendChild(prism);
+  var linenum = document.createElement("script");
+  linenum.src = "{self._PRISM_CDN}/plugins/line-numbers/prism-line-numbers.min.js";
+  document.head.appendChild(linenum);
+  var css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = "{self._PRISM_CDN}/prism.min.css";
+  document.head.appendChild(css);
+  {theme_link}
+  prism.onload = function() {{
+    if(window.Prism) {{
+      Prism.highlightAllUnder(editor);
+      var observer = new MutationObserver(function() {{
+        if(textarea) textarea.value = pre.textContent;
+      }});
+      observer.observe(pre, {{childList: true, subtree: true, characterData: true}});
+    }};
+  }};
+}})();'''
+
+    def _handle_bridge_event(self, event_name: str, event_data: Any) -> None:
+        if event_name == "change":
+            self._config_dict["code"] = str(event_data or "")
+            cmd = self._config_dict.get("command")
+            if cmd is not None:
+                with contextlib.suppress(Exception):
+                    cmd(self._config_dict["code"])
+            self._sync()
+        else:
+            super()._handle_bridge_event(event_name, event_data)
+
+
+# ─── Terminal ───────────────────────────────────────────────────────────
+
+
+class Terminal(Widget):
+    """A terminal emulator using xterm.js (CDN).
+
+    Args:
+        parent: parent widget.
+        command: shell command to run (e.g. ``"bash"``, ``"python"``).
+        cols: terminal columns.
+        rows: terminal rows.
+        theme: xterm theme (``"dark"``, ``"light"``).
+        font_size: font size in px.
+        cursor_blink: if True, cursor blinks.
+    """
+
+    _XTERM_CDN = "https://cdn.jsdelivr.net/npm/xterm@5.3.0"
+    _XTERM_ADDON_CDN = "https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0"
+    _XTERM_WEBGL_CDN = "https://cdn.jsdelivr.net/npm/xterm-addon-webgl@0.16.0"
+
+    def __init__(
+        self,
+        parent: Widget | None = None,
+        command: str = "bash",
+        cols: int = 80,
+        rows: int = 24,
+        theme: str = "dark",
+        font_size: int = 14,
+        cursor_blink: bool = True,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(parent, **kwargs)
+        self._config_dict["shell_command"] = command
+        self._config_dict["cols"] = cols
+        self._config_dict["rows"] = rows
+        self._config_dict["theme"] = theme
+        self._config_dict["font_size"] = font_size
+        self._config_dict["cursor_blink"] = cursor_blink
+
+    @property
+    def cols(self) -> int:
+        return self._config_dict.get("cols", 80)
+
+    @property
+    def rows(self) -> int:
+        return self._config_dict.get("rows", 24)
+
+    def write(self, data: str) -> None:
+        """Send data to the terminal (for programmatic output)."""
+        self._eval_js(f'iskg_terminal_write("{self._id}", {json.dumps(data)});')
+
+    def _render(self) -> str:
+        attrs = self._render_attrs()
+        return (
+            f'<div id="{self._id}" class="iskg-terminal" '
+            f'style="width:100%;height:100%;" {attrs}></div>'
+        )
+
+    def _render_js(self) -> str:
+        return f'''(function(){{
+  var container = document.getElementById("{self._id}");
+  if(!container)return;
+  var xterm = document.createElement("script");
+  xterm.src = "{self._XTERM_CDN}/lib/xterm.min.js";
+  document.head.appendChild(xterm);
+  var fit = document.createElement("script");
+  fit.src = "{self._XTERM_ADDON_CDN}/lib/xterm-addon-fit.min.js";
+  document.head.appendChild(fit);
+  var webgl = document.createElement("script");
+  webgl.src = "{self._XTERM_WEBGL_CDN}/lib/xterm-addon-webgl.min.js";
+  document.head.appendChild(webgl);
+  var css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = "{self._XTERM_CDN}/css/xterm.css";
+  document.head.appendChild(css);
+  xterm.onload = function() {{
+    if(window.Terminal) {{
+      var term = new Terminal({{
+        cols: {self._config_dict.get("cols", 80)},
+        rows: {self._config_dict.get("rows", 24)},
+        theme: {{background: "{"#1e1e1e" if self._config_dict.get("theme", "dark") == "dark" else "#ffffff"}", foreground: "{"#ffffff" if self._config_dict.get("theme", "dark") == "dark" else "#000000"}"}},
+        fontSize: {self._config_dict.get("font_size", 14)},
+        cursorBlink: {str(self._config_dict.get("cursor_blink", True)).lower()},
+        convertEol: true,
+      }});
+      term.open(container);
+      if(window.FitAddon) {{
+        var fitAddon = new FitAddon.FitAddon();
+        term.loadAddon(fitAddon);
+        fitAddon.fit();
+        window.addEventListener("resize", function() {{ fitAddon.fit(); }});
+      }}
+      if(window.WebglAddon) {{
+        try {{ term.loadAddon(new WebglAddon.WebglAddon()); }} catch(e) {{}}
+      }}
+      container._iskg_term = term;
+      term.onData(function(data) {{
+        iskg_bridge_event("{self._id}", "input", data);
+      }});
+      window.iskg_terminal_write = function(id, data) {{
+        var el = document.getElementById(id);
+        if(el && el._iskg_term) el._iskg_term.write(data);
+      }};
+    }}
+  }};
+}})();'''
+
+    def _handle_bridge_event(self, event_name: str, event_data: Any) -> None:
+        if event_name == "input":
+            cmd = self._config_dict.get("command")
+            if cmd is not None:
+                with contextlib.suppress(Exception):
+                    cmd(str(event_data))
+        else:
+            super()._handle_bridge_event(event_name, event_data)
+
+
+# ─── JSONEditor ─────────────────────────────────────────────────────────
+
+
+class JSONEditor(Widget):
+    """A tree-based JSON editor with add/remove/edit nodes.
+
+    Args:
+        parent: parent widget.
+        data: initial JSON data (dict/list).
+        mode: ``"tree"`` (default), ``"code"``, or ``"form"``.
+        command: callback ``(data) -> None`` on change.
+    """
+
+    def __init__(
+        self,
+        parent: Widget | None = None,
+        data: dict | list | None = None,
+        mode: str = "tree",
+        command: Callable | None = None,
+        **kwargs: Any,
+    ) -> None:
+        if command:
+            kwargs["command"] = command
+        super().__init__(parent, **kwargs)
+        self._config_dict["data"] = data if data is not None else {}
+        self._config_dict["mode"] = mode
+        if command is not None:
+            self._config_dict["command"] = command
+
+    @property
+    def data(self) -> dict | list:
+        return self._config_dict.get("data", {})
+
+    @data.setter
+    def data(self, v: dict | list) -> None:
+        self._config_dict["data"] = v
+        self._sync()
+
+    def _render(self) -> str:
+        self._config_dict.get("data", {})
+        mode = self._config_dict.get("mode", "tree")
+        attrs = self._render_attrs()
+
+        return f'<div id="{self._id}" class="iskg-json-editor" data-mode="{mode}" {attrs}></div>'
+
+    def _render_js(self) -> str:
+        data = self._config_dict.get("data", {})
+        import json as _json
+
+        data_json = _json.dumps(data)
+        return f'''(function(){{
+  var container = document.getElementById("{self._id}");
+  if(!container)return;
+  function escapeHtml(text) {{
+    var div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }}
+  function renderValue(key, val, path) {{
+    var div = document.createElement("div");
+    div.className = "iskg-json-node";
+    div.dataset.path = path;
+    var keyHtml = escapeHtml(String(key));
+    if(val === null) {{
+      div.innerHTML = '<span class="iskg-json-key">' + keyHtml + ':</span> <span class="iskg-json-null">null</span>';
+    }} else if(Array.isArray(val)) {{
+      var toggle = document.createElement("span");
+      toggle.className = "iskg-json-toggle";
+      toggle.textContent = "▼";
+      toggle.onclick = function() {{
+        var ch = this.parentNode.querySelector(".iskg-json-children");
+        if(ch.style.display === "none") {{
+          ch.style.display = "block"; this.textContent = "▼";
+        }} else {{
+          ch.style.display = "none"; this.textContent = "▶";
+        }}
+      }};
+      div.appendChild(toggle);
+      div.innerHTML += '<span class="iskg-json-key">' + keyHtml + ':</span> <span class="iskg-json-bracket">[</span> <span class="iskg-json-type">Array(' + val.length + ')</span>';
+      var children = document.createElement("div");
+      children.className = "iskg-json-children";
+      val.forEach(function(item, i) {{
+        children.appendChild(renderValue(i, item, path + "[" + i + "]"));
+      }});
+      div.appendChild(children);
+      div.innerHTML += '<span class="iskg-json-bracket">]</span>';
+    }} else if(typeof val === "object") {{
+      var toggle = document.createElement("span");
+      toggle.className = "iskg-json-toggle";
+      toggle.textContent = "▼";
+      toggle.onclick = function() {{
+        var ch = this.parentNode.querySelector(".iskg-json-children");
+        if(ch.style.display === "none") {{
+          ch.style.display = "block"; this.textContent = "▼";
+        }} else {{
+          ch.style.display = "none"; this.textContent = "▶";
+        }}
+      }};
+      div.appendChild(toggle);
+      div.innerHTML += '<span class="iskg-json-key">' + keyHtml + ':</span> <span class="iskg-json-bracket">{{</span> <span class="iskg-json-type">Object</span>';
+      var children = document.createElement("div");
+      children.className = "iskg-json-children";
+      Object.keys(val).forEach(function(k) {{
+        children.appendChild(renderValue(k, val[k], path + "." + k));
+      }});
+      div.appendChild(children);
+      div.innerHTML += '<span class="iskg-json-bracket">}}</span>';
+    }} else {{
+      var type = typeof val;
+      var cls = "iskg-json-" + type;
+      var display = type === "string" ? '"' + val + '"' : String(val);
+      div.innerHTML = '<span class="iskg-json-key">' + keyHtml + ':</span> <span class="' + cls + '">' + display + '</span>';
+    }}
+    return div;
+  }}
+  var root = renderValue("root", {data_json}, "root");
+  container.appendChild(root);
+  var style = document.createElement("style");
+  style.textContent = `
+    .iskg-json-node {{ margin-left: 20px; font-family: monospace; font-size: 13px; }}
+    .iskg-json-node:first-child {{ margin-left: 0; }}
+    .iskg-json-toggle {{ cursor: pointer; user-select: none; margin-right: 4px; }}
+    .iskg-json-key {{ color: #9cdcfe; }}
+    .iskg-json-string {{ color: #ce9178; }}
+    .iskg-json-number {{ color: #b5cea8; }}
+    .iskg-json-boolean {{ color: #569cd6; }}
+    .iskg-json-null {{ color: #808080; }}
+    .iskg-json-bracket {{ color: #d4d4d4; }}
+    .iskg-json-type {{ color: #4ec9b0; font-style: italic; }}
+    .iskg-json-children {{ display: block; }}
+  `;
+  document.head.appendChild(style);
+  window.iskg_json_get = function(id) {{
+    var el = document.getElementById(id);
+    if(el) return {data_json};
+  }};
+}})();'''
+
+    def _handle_bridge_event(self, event_name: str, event_data: Any) -> None:
+        if event_name == "change":
+            try:
+                import json as _json
+
+                self._config_dict["data"] = _json.loads(str(event_data))
+                cmd = self._config_dict.get("command")
+                if cmd is not None:
+                    with contextlib.suppress(Exception):
+                        cmd(self._config_dict["data"])
+                self._sync()
+            except Exception:
+                pass
         else:
             super()._handle_bridge_event(event_name, event_data)

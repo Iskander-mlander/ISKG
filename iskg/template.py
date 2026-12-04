@@ -146,6 +146,112 @@ BRIDGE_JS = """
         for (var i = 0; i < tips.length; i++) { tips[i].remove(); }
     };
 
+    // Touch gesture support (swipe, pinch, long-press)
+    window._iskg_gestures = {};
+    window.iskg_register_gesture = function(id, gestures) {
+        var el = document.getElementById(id);
+        if (!el) {
+            // Retry once if element not yet mounted
+            if (!gestures._retry) {
+                gestures._retry = true;
+                setTimeout(function(){ iskg_register_gesture(id, gestures); }, 50);
+            }
+            return;
+        }
+        if (!gestures) gestures = {};
+        if (gestures.swipe) {
+            var startX = 0, startY = 0, startTime = 0;
+            el.addEventListener('touchstart', function(e) {
+                if (e.touches.length !== 1) return;
+                var t = e.touches[0];
+                startX = t.clientX; startY = t.clientY; startTime = Date.now();
+            }, {passive: true});
+            el.addEventListener('touchend', function(e) {
+                if (e.changedTouches.length !== 1) return;
+                var t = e.changedTouches[0];
+                var dx = t.clientX - startX;
+                var dy = t.clientY - startY;
+                var dt = Date.now() - startTime;
+                var dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist < 30 || dt > 500) return; // not a swipe
+                var dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+                iskg_bridge_event(id, 'swipe', JSON.stringify({ direction: dir, distance: Math.round(dist), duration: dt }));
+            }, {passive: true});
+        }
+        if (gestures.pinch) {
+            var initialDist = 0, initialScale = 1;
+            el.addEventListener('touchstart', function(e) {
+                if (e.touches.length === 2) {
+                    var dx = e.touches[0].clientX - e.touches[1].clientX;
+                    var dy = e.touches[0].clientY - e.touches[1].clientY;
+                    initialDist = Math.sqrt(dx*dx + dy*dy);
+                }
+            }, {passive: true});
+            el.addEventListener('touchmove', function(e) {
+                if (e.touches.length === 2 && initialDist > 0) {
+                    var dx = e.touches[0].clientX - e.touches[1].clientX;
+                    var dy = e.touches[0].clientY - e.touches[1].clientY;
+                    var dist = Math.sqrt(dx*dx + dy*dy);
+                    var scale = dist / initialDist;
+                    iskg_bridge_event(id, 'pinch', JSON.stringify({ scale: Math.round(scale * 100) / 100 }));
+                }
+            }, {passive: true});
+            el.addEventListener('touchend', function(e) {
+                if (e.touches.length < 2) initialDist = 0;
+            }, {passive: true});
+        }
+        if (gestures.longpress) {
+            var timer = null;
+            el.addEventListener('touchstart', function(e) {
+                timer = setTimeout(function() {
+                    var t = e.touches[0];
+                    iskg_bridge_event(id, 'longpress', JSON.stringify({ x: t.clientX, y: t.clientY }));
+                }, gestures.longpress || 500);
+            }, {passive: true});
+            var cancel = function() { if (timer) { clearTimeout(timer); timer = null; } };
+            el.addEventListener('touchmove', cancel, {passive: true});
+            el.addEventListener('touchend', cancel, {passive: true});
+            el.addEventListener('touchcancel', cancel, {passive: true});
+        }
+    };
+
+    // Responsive breakpoints: notify Python on breakpoint change
+    window._iskg_bp = { current: null, listeners: [] };
+    window.iskg_register_breakpoint_listener = function(id) {
+        window._iskg_bp.listeners.push(id);
+        // Send initial breakpoint
+        var bp = getComputedStyle(document.documentElement).getPropertyValue('--bp-active').trim().replace(/['"]/g, '');
+        if (bp) iskg_bridge_event(id, 'breakpoint', JSON.stringify({ breakpoint: bp }));
+    };
+    window._iskg_bp_mql = null;
+    function iskg_init_breakpoints() {
+        var rootStyle = getComputedStyle(document.documentElement);
+        var bp = rootStyle.getPropertyValue('--bp-active').trim().replace(/['"]/g, '');
+        window._iskg_bp.current = bp;
+        if (window.matchMedia) {
+            // Listen for changes on the smallest breakpoint boundary
+            var mql = window.matchMedia('(min-width: 480px)');
+            mql.addEventListener ? mql.addEventListener('change', iskg_check_breakpoint) : mql.addListener(iskg_check_breakpoint);
+            window._iskg_bp_mql = mql;
+        }
+    }
+    function iskg_check_breakpoint() {
+        var rootStyle = getComputedStyle(document.documentElement);
+        var bp = rootStyle.getPropertyValue('--bp-active').trim().replace(/['"]/g, '');
+        if (bp && bp !== window._iskg_bp.current) {
+            window._iskg_bp.current = bp;
+            window._iskg_bp.listeners.forEach(function(id) {
+                iskg_bridge_event(id, 'breakpoint', JSON.stringify({ breakpoint: bp }));
+            });
+        }
+    }
+    // Initialize on load
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', iskg_init_breakpoints);
+    } else {
+        iskg_init_breakpoints();
+    }
+
     window.iskg_set_style = function(id, cssText) {
         var el = document.getElementById(id);
         if (!el) return;
@@ -250,6 +356,15 @@ BRIDGE_JS = """
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') iskg_close_contextmenu();
     });
+    // Sequential focus traversal with Tab / Shift+Tab across ISKG widgets.
+    // Prevents the browser's native tabbing so ISKG controls the focus order.
+    document.addEventListener('keydown', function(e) {
+        if (e.key !== 'Tab') return;
+        if (e.target && e.target.isContentEditable) return;
+        e.preventDefault();
+        if (typeof pywebview === 'undefined' || !pywebview.api || !pywebview.api.on_event) return;
+        pywebview.api.on_event('__iskg_focus__', e.shiftKey ? 'tabprev' : 'tabnext', JSON.stringify(''));
+    });
 
     // Drag & drop between widgets (HTML5 DnD).
     window._iskg_dnd = { sources: {}, targets: {} };
@@ -341,6 +456,7 @@ def build_html(
     extra_css: str = "",
     theme_name: str = "ifaz",
     font_ids: list[str] | None = None,
+    default_button_id: str | None = None,
 ) -> str:
     all_widgets: list[Any] = []
     for w in root_widgets:
@@ -360,6 +476,7 @@ def build_html(
             all_js_parts.append(w._render_key_bindings_js())
             all_js_parts.append(w._render_contextmenu_js())
             all_js_parts.append(w._render_dnd_js())
+            all_js_parts.append(w._render_gesture_js())
     all_js = "\n".join(p for p in all_js_parts if p)
     if extra_js:
         all_js += "\n" + extra_js
@@ -374,6 +491,24 @@ def build_html(
     theme_init = f"iskg_register_themes({theme_data});\niskg_set_theme('{theme_name}');\n"
 
     extra_css_block = f"<style>{extra_css}</style>" if extra_css else ""
+
+    if default_button_id:
+        default_button_script = (
+            "window.iskg_default_button = " + _json.dumps(default_button_id) + ";\n"
+            "document.addEventListener('keydown', function(e) {\n"
+            "  if (e.key !== 'Enter') return;\n"
+            "  var t = e.target.tagName;\n"
+            "  if (t === 'TEXTAREA') return;\n"
+            "  if (t === 'INPUT') {\n"
+            "    var type = e.target.type || '';\n"
+            "    if (type !== 'button' && type !== 'submit' && type !== 'reset') return;\n"
+            "  }\n"
+            "  var b = document.getElementById(window.iskg_default_button);\n"
+            "  if (b) { e.preventDefault(); b.click(); }\n"
+            "});\n"
+        )
+    else:
+        default_button_script = ""
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -401,6 +536,7 @@ body {{ margin:0; padding:0; overflow:auto; width:100vw; height:100vh;
 {theme_init}
 // Widget initialization
 {all_js}
+{default_button_script}
 </script>
 </body>
 </html>"""
