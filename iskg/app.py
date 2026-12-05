@@ -756,12 +756,17 @@ class Application:
 
         saved = os.dup(2)
         self._saved_stderr = saved
-        log_path = self._stderr_log or os.devnull
-        log_fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
-        try:
-            os.dup2(log_fd, 2)
-        finally:
-            os.close(log_fd)
+        if self._stderr_log or not self._debug:
+            log_path = self._stderr_log or os.devnull
+            log_fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+            try:
+                os.dup2(log_fd, 2)
+            finally:
+                os.close(log_fd)
+        else:
+            # debug mode without explicit log: keep stderr visible
+            self._saved_stderr = None
+            os.close(saved)
 
         try:
             webview.start(private_mode=False, debug=False, icon=icon)
