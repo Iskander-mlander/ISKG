@@ -1223,6 +1223,11 @@ class Application:
         """
         if self._window:
             with contextlib.suppress(Exception):
+                self._width = self._window.width
+                self._height = self._window.height
+                self._x = self._window.x
+                self._y = self._window.y
+            with contextlib.suppress(Exception):
                 self._window.destroy()
             # Clean up all global JS listeners (breakpoints, gestures, DnD, keys, etc.)
             if self._running:
