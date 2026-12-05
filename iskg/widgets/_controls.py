@@ -60,6 +60,7 @@ class Button(Widget):
         parent: Widget | None = None,
         text: str = "",
         command: Callable | None = None,
+        on_click: Callable | None = None,
         image: str = "",
         default: bool = False,
         **kwargs: Any,
@@ -67,6 +68,8 @@ class Button(Widget):
         args, kwargs = self._swap_first_positional_str(args, kwargs)
         if args:
             parent = args[0]
+        if on_click is not None:
+            command = on_click
         if command:
             kwargs["command"] = command
         if "text" in kwargs and text == "":
@@ -115,6 +118,15 @@ class Button(Widget):
     @command.setter
     def command(self, fn: Callable | None) -> None:
         self._config_dict["command"] = fn
+
+    @property
+    def on_click(self) -> Callable | None:
+        return self._config_dict.get("command")
+
+    @on_click.setter
+    def on_click(self, fn: Callable | None) -> None:
+        self._config_dict["command"] = fn
+        self._sync() if hasattr(self, "_sync") else None
 
     @property
     def image(self) -> str:
@@ -470,11 +482,14 @@ class CheckBox(Widget):
         text: str = "",
         checked: bool = False,
         command: Callable | None = None,
+        on_click: Callable | None = None,
         **kwargs: Any,
     ) -> None:
         args, kwargs = self._swap_first_positional_str(args, kwargs)
         if args:
             parent = args[0]
+        if on_click is not None:
+            command = on_click
         if command:
             kwargs["command"] = command
         if "text" in kwargs and text == "":
