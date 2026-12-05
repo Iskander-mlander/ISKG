@@ -568,6 +568,8 @@ class Application:
             try:
                 self._x = self._window.x
                 self._y = self._window.y
+                self._width = self._window.width
+                self._height = self._window.height
             except AttributeError:
                 # Window may not have x/y attributes on some backends
                 pass
