@@ -489,7 +489,7 @@ var sash=document.getElementById('{pw_id}-sash-{i}');
 if(!sash)return;
 var down=false;
 sash.onmousedown=function(e){{down=true;e.preventDefault();document.body.style.userSelect='none';}};
-document.addEventListener('mousemove',function(e){{
+var sashMove = function(e){{
 if(!down)return;
 var rect=pw.getBoundingClientRect();
 var p=isHoriz?(e.clientX-rect.left)/rect.width:(e.clientY-rect.top)/rect.height;
@@ -499,11 +499,24 @@ if(c.length>{right_idx}){{
 c[{left_idx}].style.flex=p;
 c[{right_idx}].style.flex=1-p;
 }}
+}};
+var sashEnd = function(){{down=false;document.body.style.userSelect='';}};
+document.addEventListener('mousemove', sashMove);
+document.addEventListener('mouseup', sashEnd);
+// Register cleanup
+iskg_register_cleanup('{pw_id}', function(){{
+    document.removeEventListener('mousemove', sashMove);
+    document.removeEventListener('mouseup', sashEnd);
 }});
-document.addEventListener('mouseup',function(){{down=false;document.body.style.userSelect='';}});
 }})();"""
         js += "})();"
         return js
+
+    def destroy(self) -> None:
+        """Destroy the PanedWindow and clean up JS global event listeners."""
+        if self._app and self._app._running:
+            self._eval_js(f'iskg_cleanup("{self._id}");')
+        super().destroy()
 
 
 class Notebook(Widget):
@@ -650,8 +663,9 @@ class Spacer(Widget):
         w = self._config_dict.get("width", 0)
         h = self._config_dict.get("height", 0)
         exp = self._config_dict.get("expand", False)
-        w_s = f"width:{w}px;" if w else ""
-        h_s = f"height:{h}px;" if h else ""
+        from ..base import _css_size
+        w_s = (f"width:{_css_size(w)};" if _css_size(w) else "") if w else ""
+        h_s = (f"height:{_css_size(h)};" if _css_size(h) else "") if h else ""
         e_s = "flex:1;min-height:0;min-width:0;" if exp else ""
         return f'<div id="{self._id}" class="iskg-spacer" style="{style}{w_s}{h_s}{e_s}"></div>'
 

@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import contextlib
 import json
 from collections.abc import Callable
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 
 
 class ListBox(Widget):
@@ -33,6 +32,10 @@ class ListBox(Widget):
             kwargs["command"] = command
         super().__init__(parent, **kwargs)
         self._config_dict["items"] = items or []
+        if "width" not in self._config_dict:
+            self._config_dict["width"] = 200
+        if "height" not in self._config_dict:
+            self._config_dict["height"] = 150
         mode = "multiple" if selectmode in ("multiple", "extended") else "single"
         self._config_dict["selectmode"] = mode
         self._config_dict["selected_indices"] = []
@@ -173,7 +176,15 @@ class ListBox(Widget):
         for i, item in enumerate(items):
             cls = "iskg-listbox-item selected" if i in selected else "iskg-listbox-item"
             item_html += f'<div class="{cls}" data-idx="{i}">{item}</div>'
-        return f'<div id="{self._id}" class="iskg-listbox" style="{style}width:{width}px;height:{height}px;" {attrs}>{item_html}</div>'
+        from ..base import _css_size
+        w_css = _css_size(width)
+        h_css = _css_size(height)
+        size_style = ""
+        if w_css:
+            size_style += f"width:{w_css};"
+        if h_css:
+            size_style += f"height:{h_css};"
+        return f'<div id="{self._id}" class="iskg-listbox" style="{style}{size_style}" {attrs}>{item_html}</div>'
 
     def _render_js(self) -> str:
         mode = self.selectmode
@@ -312,9 +323,15 @@ class DataGrid(Widget):
         if command:
             kwargs["command"] = command
         super().__init__(parent, **kwargs)
-        self._config_dict["columns"] = columns or []
+        cols = columns or []
+        self._config_dict["columns"] = cols
         self._config_dict["rows"] = rows or []
-        self._config_dict["column_types"] = column_types or ["text"] * len(columns or [])
+        ct = column_types or ["text"] * len(cols)
+        if len(ct) != len(cols):
+            raise ValueError(
+                f"column_types length ({len(ct)}) must match columns length ({len(cols)})"
+            )
+        self._config_dict["column_types"] = ct
         self._config_dict["choices"] = dict(choices or {})
         self._config_dict["editable"] = editable
         self._config_dict["width"] = width
@@ -343,6 +360,11 @@ class DataGrid(Widget):
 
     @column_types.setter
     def column_types(self, v: list[str]) -> None:
+        cols = self._config_dict.get("columns", [])
+        if len(v) != len(cols):
+            raise ValueError(
+                f"column_types length ({len(v)}) must match columns length ({len(cols)})"
+            )
         self._config_dict["column_types"] = list(v or [])
         self._sync()
 
@@ -537,7 +559,8 @@ class DataGrid(Widget):
         iskg_bridge_event("{self._id}","select",row+","+col);
         if(editable&&!td.querySelector("input.iskg-dg-bool")){{
           var orig=td.innerText;
-          td.innerHTML='<input type="text" class="iskg-dg-edit" value="'+orig+'"/>';
+          var escaped=orig.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/'/g,"&#39;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+          td.innerHTML='<input type="text" class="iskg-dg-edit" value="'+escaped+'"/>';
           var inp=td.querySelector("input");
           inp.focus();inp.select();
           var commit=function(){{
@@ -587,8 +610,7 @@ class DataGrid(Widget):
                     rows[r][c] = value
                     cmd = self._config_dict.get("command")
                     if cmd is not None:
-                        with contextlib.suppress(Exception):
-                            cmd(r, c, value)
+                        _call_callback_safely(cmd, r, c, value)
             except (ValueError, TypeError):
                 pass
         super()._handle_bridge_event(event_name, event_data)
@@ -626,8 +648,10 @@ el.querySelectorAll("td.focused").forEach(function(c){{c.classList.remove("focus
 el.querySelectorAll("tr.selected").forEach(function(s){{s.classList.remove("selected");}});
 r.classList.add("selected");td.classList.add("focused");
 iskg_bridge_event("{self._id}","select",row+","+col);
-if(editable&&!td.querySelector("input.iskg-dg-bool")){{
-var orig=td.innerText;td.innerHTML='<input type="text" class="iskg-dg-edit" value="'+orig+'"/>';
+        if(editable&&!td.querySelector("input.iskg-dg-bool")){{
+          var orig=td.innerText;
+          var escaped=orig.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/'/g,"&#39;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+          td.innerHTML='<input type="text" class="iskg-dg-edit" value="'+escaped+'"/>';
 var inp=td.querySelector("input");inp.focus();inp.select();
 var commit=function(){{var v=inp.value;td.innerText=v;
 iskg_bridge_event("{self._id}","celledit",row+","+col+":"+v);}};
@@ -669,6 +693,10 @@ class TreeView(Widget):
             kwargs["command"] = command
         super().__init__(parent, **kwargs)
         self._config_dict["items"] = items or []
+        if "width" not in self._config_dict:
+            self._config_dict["width"] = 200
+        if "height" not in self._config_dict:
+            self._config_dict["height"] = 150
         self._config_dict["width"] = width
         self._config_dict["height"] = height
         mode = "multiple" if selectmode in ("multiple", "extended") else "single"
@@ -1018,8 +1046,17 @@ class DropTarget(Widget):
     this.classList.remove("dragover");
     var files=[];
     for(var i=0;i<e.dataTransfer.files.length;i++){{
-      files.push(e.dataTransfer.files[i].name);
+      var f=e.dataTransfer.files[i];
+      files.push({{name:f.name, size:f.size, type:f.type, lastModified:f.lastModified}});
     }}
-    iskg_bridge_event("{self._id}","drop",files.join(","));
+    var r=el.getBoundingClientRect();
+    var data=JSON.stringify({{
+      source: "file",
+      files: files,
+      x: Math.round(e.clientX - r.left),
+      y: Math.round(e.clientY - r.top),
+      target: el.id
+    }});
+    iskg_bridge_event(el.id, "drop", data);
   }};
 }})();'''

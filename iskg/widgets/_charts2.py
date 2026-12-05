@@ -4,12 +4,11 @@ LineChart (multi-series), Sparkline variants.
 
 from __future__ import annotations
 
-import contextlib
 import json
 from collections.abc import Callable
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 
 
 def _safe_color(i: int, total: int) -> str:
@@ -305,8 +304,7 @@ class BarChart(Widget):
         if event_name == "click":
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(str(event_data))
+                _call_callback_safely(cmd, str(event_data))
         super()._handle_bridge_event(event_name, event_data)
 
     def _render_update_js(self) -> str:
@@ -498,8 +496,7 @@ class PieChart(Widget):
         if event_name == "click":
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(str(event_data))
+                _call_callback_safely(cmd, str(event_data))
         super()._handle_bridge_event(event_name, event_data)
 
 
@@ -875,6 +872,5 @@ class GanttChart(Widget):
         if event_name == "click":
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(str(event_data))
+                _call_callback_safely(cmd, str(event_data))
         super()._handle_bridge_event(event_name, event_data)

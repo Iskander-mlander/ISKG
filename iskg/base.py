@@ -48,6 +48,28 @@ def _dump_value(value: Any) -> Any:
     return repr(value)
 
 
+def _call_callback_safely(callback: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
+    """Call a user callback, logging any exception instead of suppressing it.
+
+    This replaces ``contextlib.suppress(Exception)`` patterns to ensure
+    user code errors are visible for debugging while not crashing the app.
+
+    Args:
+        callback: The callable to invoke.
+        *args: Positional arguments to pass to the callback.
+        **kwargs: Keyword arguments to pass to the callback.
+    """
+    try:
+        callback(*args, **kwargs)
+    except Exception as exc:
+        import sys
+
+        print(
+            f"[ISKG:callback] {callback.__qualname__ if hasattr(callback, '__qualname__') else repr(callback)} raised: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+
+
 #: Padding accepted by :meth:`Widget.pack` / :meth:`Widget.grid`: either one
 #: value applied to both sides, or a tkinter-style ``(before, after)`` sequence.
 PadValue = int | Sequence[int]
@@ -285,6 +307,27 @@ def _warn_unknown_config_key(k: str, key: str) -> None:
             f"Unknown widget config key {k!r}; did you mean {matches[0]!r}?",
             stacklevel=3,
         )
+
+
+def _css_size(value) -> str:
+    """Convert a width/height value to a CSS size string.
+
+    Accepts int (pixels), str ("50%", "auto", "100px", etc.), or None.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        v = value.strip()
+        if v == "":
+            return ""
+        if v.endswith("px") or v.endswith("%") or v in ("auto", "inherit", "initial"):
+            return v
+        # Bare number string -> pixels
+        try:
+            return f"{int(v)}px"
+        except ValueError:
+            return v
+    return f"{int(value)}px"
 
 
 class Widget:
@@ -786,27 +829,43 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         self._eval_js(f'iskg_set_visible("{self._id}",{str(value).lower()});')
 
     @property
-    def width(self) -> int | None:
+    def width(self) -> int | str | None:
         return self._config_dict.get("width")
 
     @width.setter
-    def width(self, value: int | None) -> None:
+    def width(self, value: int | str | None) -> None:
         if value is None:
             self._config_dict.pop("width", None)
+        elif isinstance(value, str):
+            self._config_dict["width"] = value
         else:
             self._config_dict["width"] = int(value)
         self._sync()
 
     @property
-    def height(self) -> int | None:
+    def height(self) -> int | str | None:
         return self._config_dict.get("height")
 
     @height.setter
-    def height(self, value: int | None) -> None:
+    def height(self, value: int | str | None) -> None:
         if value is None:
             self._config_dict.pop("height", None)
+        elif isinstance(value, str):
+            self._config_dict["height"] = value
         else:
             self._config_dict["height"] = int(value)
+        self._sync()
+
+    @property
+    def autosize(self) -> bool:
+        return bool(self._config_dict.get("autosize", False))
+
+    @autosize.setter
+    def autosize(self, value: bool) -> None:
+        self._config_dict["autosize"] = bool(value)
+        if value:
+            self._config_dict.pop("width", None)
+            self._config_dict.pop("height", None)
         self._sync()
 
     @property
@@ -1177,6 +1236,17 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
                 self._eval_js(f'iskg_unbind_key("{self._id}",{json.dumps(et)});')
         else:
             self._bindings.pop(event, None)
+            if self._app and self._app._running:
+                if event in ("swipe", "pinch", "longpress"):
+                    self._gestures.pop(event, None)
+                    self._eval_js(self._render_gesture_js())
+                elif event == "breakpoint":
+                    self._eval_js(f'iskg_unregister_breakpoint_listener("{self._id}");')
+                elif event == "<<Drop>>":
+                    self._dnd_target = False
+                    self._eval_js(f'iskg_unregister_dnd("{self._id}","target");')
+                elif event == "contextmenu":
+                    self._eval_js(f'iskg_unbind_contextmenu("{self._id}");')
 
     def set_menu(self, menu: Any = None, *, show: bool = True) -> None:
         """Attach a context (right-click) menu to this widget.

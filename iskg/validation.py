@@ -297,8 +297,15 @@ class Form:
             if not res.is_valid:
                 all_ok = False
         if self._on_change is not None:
-            with contextlib.suppress(Exception):
+            try:
                 self._on_change(self)
+            except Exception as exc:
+                import sys
+
+                print(
+                    f"[ISKG:validation] on_change callback raised: {type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
         return all_ok
 
     @property

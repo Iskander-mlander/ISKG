@@ -38,6 +38,8 @@ class MessageDialog(Widget):
         _HANDLERS[self._id] = self._handle_bridge_event
         self._msg_app = a
         html = json.dumps(self._render())
+        # Single IIFE that sets up both Escape and button click handlers,
+        # sharing the same escFn reference so it can be properly removed.
         a._eval_js(
             f"(function(){{"
             f'var e=document.getElementById("{self._id}-ov");'
@@ -51,6 +53,13 @@ class MessageDialog(Widget):
             f"}}"
             f"}};"
             f"document.addEventListener('keydown',escFn);"
+            f"var ov=document.getElementById('{self._id}-ov');"
+            f"if(ov){{"
+            f"ov.addEventListener('click',function(e){{"
+            f"if(e.target.tagName==='BUTTON'){{"
+            f"document.removeEventListener('keydown',escFn);"
+            f"}}"
+            f"}});"
             f"}}"
             f"}})()"
         )
@@ -93,6 +102,7 @@ class MessageDialog(Widget):
 
 
 def showinfo(
+    app: Any,
     title: str = "",
     text: str = "",
     parent: Widget | None = None,
@@ -100,10 +110,12 @@ def showinfo(
 ) -> MessageDialog:
     """Show an info message box (HTML overlay)."""
     md = MessageDialog(parent=parent, title=title, text=text, buttons=["OK"], callback=callback)
+    md.show(app)
     return md
 
 
 def showwarning(
+    app: Any,
     title: str = "",
     text: str = "",
     parent: Widget | None = None,
@@ -111,10 +123,12 @@ def showwarning(
 ) -> MessageDialog:
     """Show a warning message box (HTML overlay)."""
     md = MessageDialog(parent=parent, title=title, text=text, buttons=["OK"], callback=callback)
+    md.show(app)
     return md
 
 
 def showerror(
+    app: Any,
     title: str = "",
     text: str = "",
     parent: Widget | None = None,
@@ -122,10 +136,12 @@ def showerror(
 ) -> MessageDialog:
     """Show an error message box (HTML overlay)."""
     md = MessageDialog(parent=parent, title=title, text=text, buttons=["OK"], callback=callback)
+    md.show(app)
     return md
 
 
 def showquestion(
+    app: Any,
     title: str = "",
     text: str = "",
     parent: Widget | None = None,
@@ -135,6 +151,7 @@ def showquestion(
     md = MessageDialog(
         parent=parent, title=title, text=text, buttons=["Yes", "No"], callback=callback
     )
+    md.show(app)
     return md
 
 

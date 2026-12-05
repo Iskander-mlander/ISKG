@@ -8,6 +8,7 @@ from ._advanced import (
     MarkdownViewer,
     PropertyGrid,
     Terminal,
+    render_markdown,
 )
 from ._calendar import Calendar, DateTimePicker, TimePicker
 from ._canvas import Canvas, Knob
@@ -170,9 +171,6 @@ __all__ = [
     "MdiArea",
     "MdiSubWindow",
     "SystemTray",
-    "UndoStack",
-    "UndoCommand",
-    "SetAttrCommand",
     "PropertyGrid",
     "CommandPalette",
     "MarkdownViewer",

@@ -17,18 +17,43 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
-## What's new in 0.4.38
+## What's new in 0.4.43
+
+**Quinta ronda de bug fixes** (auditoría exhaustiva - global listeners):
+- **High (1)**: MenuBar global click listener cleanup via `iskg_register_cleanup()`
+- **Thread safety verified**: All global state protected (locks, thread-local, queue)
+- **Resource leaks verified**: Timers, file handles, JS listeners all clean
+
+## What's new in 0.4.42
+
+**Cuarta ronda de bug fixes** (auditoría exhaustiva - cleanup de listeners):
+- **High (9)**: MessageDialog escape leak fix (escFn scope); widget cleanup framework (`iskg_register_cleanup`); MdiSubWindow/MdiArea/PanedWindow/ComboBox/DatePicker/Canvas destroy() con cleanup de 20+ global listeners
+- **Medium**: MenuBar/SystemTray pendientes
+
+## What's new in 0.4.41
+
+**Tercera ronda de bug fixes** (auditoría exhaustiva):
+- **High (4)**: Silent exception suppression en 39 callbacks de usuario → `_call_callback_safely()` que loggea errores; `_after_worker` thread shutdown limpio con sentinel; 21 global JS event listeners cleanup (`iskg_cleanup_global()`); TestLoop.refresh() thread cleanup
+- **Medium (2)**: Thread-safe `debug.py` hot_reload state con lock; hot reload pending after callback fix
+- **Low (2)**: Default button Enter handler cleanup en `iskg_cleanup_global()`; `iskg_register_gesture` retry race verificado (no issue)
+
+## What's new in 0.4.40
+
+**Segunda ronda de bug fixes** (nueva auditoría):
+- **High**: JS duplicate listeners en gestures/contextmenu/keyboard, MessageDialog escape leak
+- **Medium (8)**: Thread-safe i18n locale, exception logging (after_worker, geometry, validate_all, WidgetInspector, hot_reload), cleanup completado (app.remove, TestLoop.refresh, enable_hot_reload)
+- **Low (2)**: close callbacks logging, showinfo/showwarning/showerror/showquestion API (auto-show con app param)
 
 **Roadmap completo** — 18 items mayores (C1-C6, M1-M8, L1, L3-L5):
 
 * **Corto plazo (C1-C6)**: Entry `show_clear`/`maxlength`/`password`, Tab navigation, Button `image`/`default`, ListBox/TreeView multiselección, ComboBox placeholder/iconos, estados `enabled`/`readonly` consistentes
 * **Medio plazo (M1-M8)**: `GanttChart`, `BarChart`/`PieChart` multi-series/legend/tooltips, `Card`/`Accordion`/`Breadcrumb`/`Pagination`, `CodeEditor` (Prism.js), `Terminal` (xterm.js), `JSONEditor`, `MarkdownViewer` (marked.js), `Chip`, MDI real (`MdiArea`/`MdiSubWindow` con resize/minimize/maximize/Z-order/window menu), Drag&Drop interno (`draggable=True`/`<<Drop>>`), Undo/Redo stack (`UndoStack`, `SetAttrCommand`, `UndoButton`/`RedoButton`/`UndoRedoBar`), Animaciones (`Animate` fade/slide/scale), Gestos touch (swipe/pinch/longpress), Responsive breakpoints (`Responsive` widget)
-* **Largo plazo (L1, L3-L5)**: Headless/offscreen (`Application.run(headless=True)`, pytest fixtures), pyright strict CI (0 errors), Sphinx docs API completa (0 warnings), I18n 8 idiomas (JSON catalogs, `format_number`/`format_date`)
+* **Largo plazo (L1, L3-L5)**: Headless/offscreen (`Application.run(headless=True)`, pytest fixtures), pyright strict CI (0 errores), Sphinx docs API completa (0 warnings), I18n 8 idiomas (JSON catalogs, `format_number`/`format_date`)
 * **Descartado**: L2 (PyInstaller bundle) — decisión usuario
 
 * **101 widgets** (era 71), 1019 tests (era 939), `ruff`/`pyright` limpios
 
-## What's new in 0.4.17
+## What's new in 0.4.39
 
 * **Frames never cover their widgets again** — content-minimum
   propagation: every `Frame`/`Notebook`/`PanedWindow` computes the
@@ -276,7 +301,7 @@ pip install -e .
 Once installed, `iskg` is on your `PATH`:
 
 ```bash
-iskg --version           # 0.4.12
+iskg --version           # 0.4.40
 iskg info                # environment, Python, backends
 iskg widgets             # list all public classes
 iskg themes              # list runtime themes (set_theme names)
@@ -287,7 +312,6 @@ iskg new myapp --template dashboard
 iskg new myform --template form
 iskg new myview --template viewer
 iskg bundle app.py --standalone   # produce a self-contained .html
-iskg bundle app.py --exe          # print a PyInstaller onefile command
 ```
 
 ### Scaffold a new project

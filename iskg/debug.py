@@ -12,11 +12,16 @@ from __future__ import annotations
 import json
 import logging as _logging
 import os
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
 
 from .app import _HANDLERS
+
+# Module-level state for hot-reload (single active poller)
+_hot_reload_state: dict[str, Any] = {"running": False}
+_hot_reload_lock = threading.Lock()
 
 _log = _logging.getLogger("iskg")
 
@@ -150,16 +155,18 @@ class WidgetInspector:
       +(info&&info.type?info.type+'#'+info.id:'');
     p.style.display='block';
   };
-  document.addEventListener('click',function(e){
+  window._iskg_inspector_click_fn = function(e){
     var el=e.target.closest('[id^=iw]');
     if(!el||p.contains(el))return;
     iskg_bridge_event('iskg-inspector','pick',el.id);
-  },true);
-  window.addEventListener('keydown',function(e){
+  };
+  window._iskg_inspector_keydown_fn = function(e){
     if(e.altKey&&e.key==='i'){
       p.style.display=p.style.display==='none'?'block':'none';
     }
-  });
+  };
+  document.addEventListener('click', window._iskg_inspector_click_fn, true);
+  window.addEventListener('keydown', window._iskg_inspector_keydown_fn);
 })();
 """
         )
@@ -177,7 +184,22 @@ class WidgetInspector:
     def disable(self) -> None:
         self._enabled = False
         _HANDLERS.pop("iskg-inspector", None)
-        self.app.inject_js("var c=document.getElementById('iskg-inspector');if(c)c.remove();")
+        self.app.inject_js(
+            "var c=document.getElementById('iskg-inspector');"
+            "if(c)c.remove();"
+            "if(window._iskg_inspector_click_fn)document.removeEventListener('click',window._iskg_inspector_click_fn,true);"
+            "if(window._iskg_inspector_keydown_fn)window.removeEventListener('keydown',window._iskg_inspector_keydown_fn);"
+        )
+
+    def show_boundaries(self, show: bool = True) -> None:
+        """Toggle a visual overlay that outlines every widget boundary."""
+        if show:
+            self.app.inject_css(
+                "[id^='iw'] { outline: 1px dashed rgba(125,211,252,0.6) !important; "
+                "outline-offset: -1px; }"
+            )
+        else:
+            self.app.inject_css("[id^='iw'] { outline: none !important; }")
 
 
 def fps_meter(app: Any, duration_s: float = 1.0) -> float:
@@ -228,22 +250,38 @@ def enable_hot_reload(
     css_path: str,
     on_change: Callable[[str], None] | None = None,
     poll_interval: float = 0.5,
-) -> None:
+) -> Callable[[], None]:
     """Poll ``css_path`` for modifications and re-inject it when it changes.
 
     The poller runs on the daemon after-callback worker (single
-    thread, no race conditions). Call :func:`disable_hot_reload` to
-    stop.
+    thread, no race conditions). Returns a callable to stop the poller.
+
+    Args:
+        app: the Application instance.
+        css_path: path to the CSS file to watch.
+        on_change: optional callback fired when CSS is re-injected.
+        poll_interval: polling interval in seconds.
+
+    Returns:
+        A zero-argument callable that stops the poller.
     """
-    state = {"mtime": 0, "running": True, "last_text": ""}
+    global _hot_reload_state
+    # Stop any existing poller
+    with _hot_reload_lock:
+        if _hot_reload_state.get("running"):
+            _hot_reload_state["running"] = False
+
+        state = {"mtime": 0, "running": True, "last_text": ""}
+        _hot_reload_state = state
 
     def read() -> str:
         with open(css_path, encoding="utf-8") as f:
             return f.read()
 
     def poll() -> None:
-        if not state["running"]:
-            return
+        with _hot_reload_lock:
+            if not state["running"]:
+                return
         try:
             mt = os.path.getmtime(css_path)
             if mt != state["mtime"]:
@@ -254,20 +292,27 @@ def enable_hot_reload(
                     app.inject_css(text)
                     if on_change is not None:
                         on_change(css_path)
-        except OSError:
-            pass
-        app.after(int(poll_interval * 1000), poll)
+        except OSError as exc:
+            # Log but don't crash the poller
+            import sys
+
+            print(f"[ISKG:hot-reload] OSError: {exc}", file=sys.stderr)
+        with _hot_reload_lock:
+            if state["running"]:
+                app.after(int(poll_interval * 1000), poll)
 
     poll()
 
+    def stop() -> None:
+        with _hot_reload_lock:
+            state["running"] = False
+
+    return stop
+
 
 def disable_hot_reload() -> None:
-    """Cancel the most recently-started hot-reload poller.
-
-    (Hot-reload is global; this flips a sentinel checked by the next
-    poll tick. Re-call ``enable_hot_reload`` to restart with a new
-    file.)
-    """
-    # No state to share here; users typically use ``after_cancel`` on
-    # the timer returned by ``after``. Provided for API symmetry.
-    pass
+    """Stop the active hot-reload poller (if any)."""
+    global _hot_reload_state
+    with _hot_reload_lock:
+        if _hot_reload_state.get("running"):
+            _hot_reload_state["running"] = False

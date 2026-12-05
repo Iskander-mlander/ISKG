@@ -235,7 +235,19 @@ class DatePicker(Widget):
 
     def _render_js(self) -> str:
         owner = self._id
-        return f"""(function(){{\nvar el=document.getElementById("{owner}");\nif(!el)return;\nvar field=el.querySelector(".iskg-datepicker-field");\nvar popup=el.querySelector(".iskg-datepicker-popup");\nfunction placePop(){{\n  var r=field.getBoundingClientRect();\n  /* fixed: escapa de overflow/transform; se ancla al campo visible, no al\n     contenedor (que un padre flex puede estirar). */\n  popup.style.position="fixed";\n  var w=popup.offsetWidth,h=popup.offsetHeight;\n  var vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;\n  var left=Math.max(4,Math.min(r.left,vw-w-4));\n  var top=r.bottom+4;\n  if(top+h>vh-4&&r.top-h-4>=4)top=r.top-h-4;\n  popup.style.left=left+"px";\n  popup.style.top=top+"px";\n}}\nfunction closePop(){{\n  popup.style.display="none";\n  popup.style.position="";popup.style.top="";popup.style.left="";\n}}\nfunction openPop(){{\n  popup.style.display="block";\n  placePop();\n  iskg_bridge_event("{owner}","open","");\n}}\nfield.onclick=function(e){{e.stopPropagation();\n  if(popup.style.display==="block"){{closePop();return;}}\n  openPop();\n}};\npopup.addEventListener("click",function(e){{\n  var nav=e.target.closest(".iskg-dp-nav");\n  if(nav){{iskg_bridge_event("{owner}","nav",nav.getAttribute("data-nav"));e.stopPropagation();return;}}\n  var day=e.target.closest(".iskg-dp-day");\n  if(day&&day.getAttribute("data-iso")){{\n    iskg_bridge_event("{owner}","select",day.getAttribute("data-iso"));\n  }}\n}});\nwindow.addEventListener("resize",function(){{if(popup.style.display==="block")placePop();}});\ndocument.addEventListener("scroll",function(){{if(popup.style.display==="block")placePop();}},true);\ndocument.addEventListener("click",function(e){{\n  if(!el.contains(e.target))closePop();\n}});\n}}());"""
+        return f"""(function(){{\nvar el=document.getElementById("{owner}");\nif(!el)return;\nvar field=el.querySelector(".iskg-datepicker-field");\nvar popup=el.querySelector(".iskg-datepicker-popup");\nfunction placePop(){{\n  var r=field.getBoundingClientRect();\n  /* fixed: escapa de overflow/transform; se ancla al campo visible, no al\n     contenedor (que un padre flex puede estirar). */\n  popup.style.position="fixed";\n  var w=popup.offsetWidth,h=popup.offsetHeight;\n  var vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight;\n  var left=Math.max(4,Math.min(r.left,vw-w-4));\n  var top=r.bottom+4;\n  if(top+h>vh-4&&r.top-h-4>=4)top=r.top-h-4;\n  popup.style.left=left+"px";\n  popup.style.top=top+"px";\n}}\nfunction closePop(){{\n  popup.style.display="none";\n  popup.style.position="";popup.style.top="";popup.style.left="";\n}}\nfunction openPop(){{\n  popup.style.display="block";\n  placePop();\n  iskg_bridge_event("{owner}","open","");\n}}\nfield.onclick=function(e){{e.stopPropagation();\n  if(popup.style.display==="block"){{closePop();return;}}\n  openPop();\n}};\npopup.addEventListener("click",function(e){{\n  var nav=e.target.closest(".iskg-dp-nav");\n  if(nav){{iskg_bridge_event("{owner}","nav",nav.getAttribute("data-nav"));e.stopPropagation();return;}}\n  var day=e.target.closest(".iskg-dp-day");\n  if(day&&day.getAttribute("data-iso")){{\n    iskg_bridge_event("{owner}","select",day.getAttribute("data-iso"));\n  }}\n}});\nwindow.addEventListener("resize",function(){{if(popup.style.display==="block")placePop();}});\nvar resizeHandler = function(){{if(popup.style.display==="block")placePop();}};
+var scrollHandler = function(){{if(popup.style.display==="block")placePop();}};
+var clickHandler = function(e){{if(!el.contains(e.target))closePop();}};
+window.addEventListener("resize", resizeHandler);
+document.addEventListener("scroll", scrollHandler, true);
+document.addEventListener("click", clickHandler);
+// Register cleanup for global event listeners
+iskg_register_cleanup("{owner}", function(){{
+  window.removeEventListener("resize", resizeHandler);
+  document.removeEventListener("scroll", scrollHandler, true);
+  document.removeEventListener("click", clickHandler);
+}});
+}}());"""
 
     def _render_update_js(self) -> str:
         d = self.value
@@ -290,3 +302,9 @@ class DatePicker(Widget):
             if cmd:
                 cmd(chosen)
         return super()._handle_bridge_event(event_name, event_data)
+
+    def destroy(self) -> None:
+        """Destroy the DatePicker and clean up JS global event listeners."""
+        if self._app and self._app._running:
+            self._eval_js(f'iskg_cleanup("{self._id}");')
+        super().destroy()

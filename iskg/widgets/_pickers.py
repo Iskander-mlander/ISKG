@@ -10,7 +10,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 
 # ─── FontPicker ─────────────────────────────────────────────────────────
 
@@ -123,8 +123,7 @@ class FontPicker(Widget):
             self._config_dict["font_family"] = str(event_data or "")
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(self._config_dict["font_family"])
+                _call_callback_safely(cmd, self._config_dict["font_family"])
         super()._handle_bridge_event(event_name, event_data)
 
     def _render_update_js(self) -> str:
@@ -177,7 +176,7 @@ class DirectoryPicker(Widget):
     def browse(self) -> None:
         """Open the system directory chooser (pywebview-backed)."""
         if self._app and self._app._window:
-            with contextlib.suppress(Exception):
+            try:
                 result = self._app._window.create_directory_dialog(
                     directory=self._config_dict.get("path", "")
                 )
@@ -186,8 +185,14 @@ class DirectoryPicker(Widget):
                     self._sync()
                     cmd = self._config_dict.get("command")
                     if cmd is not None:
-                        with contextlib.suppress(Exception):
-                            cmd(result)
+                        _call_callback_safely(cmd, result)
+            except Exception as exc:
+                import sys
+
+                print(
+                    f"[ISKG:DirectoryPicker] browse failed: {type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
 
     def _render(self) -> str:
         path = self._config_dict.get("path", "")
@@ -253,7 +258,7 @@ class ImagePicker(Widget):
 
     def browse(self) -> None:
         if self._app and self._app._window:
-            with contextlib.suppress(Exception):
+            try:
                 fns = self._app._window.create_file_dialog(
                     file_types=("Images (*.png;*.jpg;*.jpeg;*.gif;*.webp)",)
                 )
@@ -262,8 +267,14 @@ class ImagePicker(Widget):
                     self._sync()
                     cmd = self._config_dict.get("command")
                     if cmd is not None:
-                        with contextlib.suppress(Exception):
-                            cmd(fns[0])
+                        _call_callback_safely(cmd, fns[0])
+            except Exception as exc:
+                import sys
+
+                print(
+                    f"[ISKG:ImagePicker] browse failed: {type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
 
     def _render(self) -> str:
         src = self._config_dict.get("src", "")
@@ -363,8 +374,7 @@ class SearchCtrl(Widget):
             self._config_dict["text"] = str(event_data or "")
             cmd = self._config_dict.get("command")
             if cmd is not None and event_name != "clear":
-                with contextlib.suppress(Exception):
-                    cmd(self._config_dict["text"])
+                _call_callback_safely(cmd, self._config_dict["text"])
         super()._handle_bridge_event(event_name, event_data)
 
     def _render_update_js(self) -> str:
@@ -485,8 +495,7 @@ class Carousel(Widget):
                 self._sync()
         cmd = self._config_dict.get("command")
         if cmd is not None:
-            with contextlib.suppress(Exception):
-                cmd(self._config_dict.get("current", 0))
+            _call_callback_safely(cmd, self._config_dict.get("current", 0))
         super()._handle_bridge_event(event_name, event_data)
 
     def _render_update_js(self) -> str:

@@ -24,6 +24,7 @@ import json as _json
 import locale as _locale
 import os
 import pathlib as _pathlib
+import threading
 from collections.abc import Callable
 
 _BUILTIN_EN: dict[str, str] = {
@@ -68,6 +69,12 @@ _BUILTIN_EN: dict[str, str] = {
 _TRANSLATORS: dict[str, dict[str, str]] = {"en": dict(_BUILTIN_EN)}
 _CURRENT_LANG: str = "en"
 _NULL: Callable[[str], str] = _gettext.NullTranslations().gettext
+
+# Thread-safe locale handling: locale.setlocale() is process-global and not thread-safe.
+# Use a lock to serialize access and thread-local storage to cache per-thread locale.
+_locale_lock = threading.Lock()
+_locale_cache: dict[str, str] = {}  # lang -> locale_name
+_thread_locale = threading.local()
 
 
 def available_languages() -> list[str]:
@@ -196,8 +203,28 @@ for _p in sorted(_LOCALES_DIR.glob("*.json")):
         with open(_p, encoding="utf-8") as _f:
             _data = _json.load(_f)
         _TRANSLATORS.setdefault(_lang, {}).update(_data)
-    except Exception:
-        pass
+    except Exception as e:
+        import warnings
+
+        warnings.warn(f"Failed to load i18n catalog '{_p}': {e}", RuntimeWarning, stacklevel=2)
+
+
+def _set_locale(category: int, lang: str) -> bool:
+    """Thread-safe locale setter. Returns True if locale was set successfully."""
+    locale_name = _LANG_TO_LOCALE.get(lang, "en_US.UTF-8")
+    # Check thread-local cache first
+    cached = getattr(_thread_locale, "locale", {})
+    if cached.get(category) == locale_name:
+        return True
+    with _locale_lock:
+        try:
+            _locale.setlocale(category, locale_name)
+            # Update thread-local cache
+            cached[category] = locale_name
+            _thread_locale.locale = cached
+            return True
+        except (_locale.Error, ValueError):
+            return False
 
 
 def format_number(
@@ -209,13 +236,8 @@ def format_number(
 ) -> str:
     """Format a number using the current (or given) language locale."""
     lang = lang or _CURRENT_LANG
-    locale_name = _LANG_TO_LOCALE.get(lang, "en_US.UTF-8")
-    if thousands_sep:
-        try:
-            _locale.setlocale(_locale.LC_NUMERIC, locale_name)
-            return _locale.format_string(f"%.{decimals}f", value, grouping=True)
-        except (_locale.Error, ValueError):
-            pass
+    if thousands_sep and _set_locale(_locale.LC_NUMERIC, lang):
+        return _locale.format_string(f"%.{decimals}f", value, grouping=True)
     return f"{value:,.{decimals}f}" if thousands_sep else f"{value:.{decimals}f}"
 
 
@@ -227,12 +249,12 @@ def format_date(
 ) -> str:
     """Format a date in the current (or given) language locale."""
     lang = lang or _CURRENT_LANG
-    locale_name = _LANG_TO_LOCALE.get(lang, "en_US.UTF-8")
-    try:
-        _locale.setlocale(_locale.LC_TIME, locale_name)
-        return dt.strftime(fmt)
-    except (ValueError, TypeError, _locale.Error):
-        return str(dt)
+    if _set_locale(_locale.LC_TIME, lang):
+        try:
+            return dt.strftime(fmt)
+        except (ValueError, TypeError):
+            pass
+    return str(dt)
 
 
 def detect_locale() -> str:

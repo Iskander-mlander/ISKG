@@ -5,7 +5,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 from ..metrics import (
     LABEL_FONT_SIZE,
     LABEL_HEIGHT,
@@ -803,8 +803,7 @@ class ImageBox(Widget):
         if event_name == "click":
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd()
+                _call_callback_safely(cmd)
         return super()._handle_bridge_event(event_name, event_data)
 
     def _render_update_js(self) -> str:

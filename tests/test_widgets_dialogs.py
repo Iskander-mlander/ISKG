@@ -2,9 +2,19 @@
 
 from unittest.mock import MagicMock
 
-from iskg import MessageDialog, Widget
+from iskg import Application, MessageDialog, Widget
 from iskg.app import _HANDLERS
 from iskg.widgets._dialogs import FileDialog, showerror, showinfo, showquestion, showwarning
+
+
+def _mock_app() -> Application:
+    app = Application.__new__(Application)
+    app._running = True
+    app._headless = True
+    app._window = MagicMock()
+    app._window.evaluate_js = MagicMock()
+    return app
+
 
 # ── MessageDialog ──────────────────────────────────────────────────────
 
@@ -49,8 +59,8 @@ class TestMessageDialog:
         app = MagicMock()
         d = MessageDialog(title="Test", text="Body")
         d.show(app=app)
-        app._eval_js.assert_called_once()
-        js = app._eval_js.call_args[0][0]
+        assert app._eval_js.call_count == 1
+        js = app._eval_js.call_args_list[0][0][0]
         assert "iskg-msgbox-overlay" in js
         assert d._id in js
 
@@ -58,7 +68,7 @@ class TestMessageDialog:
         app = MagicMock()
         d = MessageDialog(title="Test", text="Body")
         d.show(app=app)
-        js = app._eval_js.call_args[0][0]
+        js = app._eval_js.call_args_list[0][0][0]
         # The HTML is JSON-encoded inside the JS
         assert "Test" in js
         assert "Body" in js
@@ -136,24 +146,28 @@ class TestMessageDialog:
 
 class TestConvenienceFunctions:
     def test_showinfo_returns_dialog(self):
-        d = showinfo(title="Info", text="Hello")
+        app = _mock_app()
+        d = showinfo(app, title="Info", text="Hello")
         assert isinstance(d, MessageDialog)
         assert d._config_dict.get("_dialog_title") == "Info"
         assert d._config_dict.get("_dialog_text") == "Hello"
         assert d._config_dict.get("_dialog_buttons") == ["OK"]
 
     def test_showwarning_returns_dialog(self):
-        d = showwarning(title="Warning", text="Careful")
+        app = _mock_app()
+        d = showwarning(app, title="Warning", text="Careful")
         assert isinstance(d, MessageDialog)
         assert d._config_dict.get("_dialog_buttons") == ["OK"]
 
     def test_showerror_returns_dialog(self):
-        d = showerror(title="Error", text="Boom")
+        app = _mock_app()
+        d = showerror(app, title="Error", text="Boom")
         assert isinstance(d, MessageDialog)
         assert d._config_dict.get("_dialog_buttons") == ["OK"]
 
     def test_showquestion_returns_dialog(self):
-        d = showquestion(title="Question", text="Continue?")
+        app = _mock_app()
+        d = showquestion(app, title="Question", text="Continue?")
         assert isinstance(d, MessageDialog)
         assert d._config_dict.get("_dialog_buttons") == ["Yes", "No"]
 
@@ -161,18 +175,21 @@ class TestConvenienceFunctions:
         def cb(r):
             return None
 
-        d = showinfo(callback=cb)
+        app = _mock_app()
+        d = showinfo(app, callback=cb)
         assert d._dialog_callback is cb
 
     def test_convenience_functions_accept_parent(self):
+        app = _mock_app()
         parent = Widget()
-        d = showinfo(parent=parent)
+        d = showinfo(app, parent=parent)
         assert d.parent is parent
 
-    def test_convenience_returns_not_shown(self):
-        # These functions return a MessageDialog without calling .show()
-        d = showinfo(title="Not Shown")
-        assert _HANDLERS.get(d._id) is None  # handler not registered
+    def test_convenience_functions_register_handler(self):
+        # These functions now call .show() which registers the handler
+        app = _mock_app()
+        d = showinfo(app, title="Shown")
+        assert _HANDLERS.get(d._id) is not None  # handler registered
 
 
 # ── FileDialog ─────────────────────────────────────────────────────────

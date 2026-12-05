@@ -108,6 +108,10 @@ BRIDGE_JS = """
             if (!_retry) setTimeout(function(){iskg_bind_key(id,eventType,keyFilter,mods,1);},50);
             return;
         }
+        // Clean up existing key listener to avoid duplicates on re-bind
+        if (el._iskg_key_fn) {
+            el.removeEventListener(eventType === 'keyrelease' ? 'keyup' : 'keydown', el._iskg_key_fn);
+        }
         var fn = function(e) {
             if (keyFilter && e.key !== keyFilter && e.code !== keyFilter && e.key.toLowerCase() !== keyFilter.toLowerCase()) return;
             if (mods) {
@@ -130,15 +134,74 @@ BRIDGE_JS = """
         }
     };
 
+    window.iskg_unregister_breakpoint_listener = function(id) {
+        var idx = window._iskg_bp.listeners.indexOf(id);
+        if (idx >= 0) window._iskg_bp.listeners.splice(idx, 1);
+    };
+
+    window.iskg_unregister_dnd = function(id, role) {
+        if (role === 'source' || role === 'both') delete window._iskg_dnd.sources[id];
+        if (role === 'target' || role === 'both') delete window._iskg_dnd.targets[id];
+    };
+
+    window.iskg_unbind_contextmenu = function(id) {
+        var el = document.getElementById(id);
+        if (el && el._iskg_contextmenu_fn) {
+            el.removeEventListener('contextmenu', el._iskg_contextmenu_fn);
+            delete el._iskg_contextmenu_fn;
+        }
+    };
+
+    // Widget-specific cleanup registry: widgets can register custom cleanup functions.
+    window._iskg_widget_cleanups = {};
+
+    // Register a cleanup function for a widget. Called by iskg_cleanup.
+    window.iskg_register_cleanup = function(id, fn) {
+        if (!window._iskg_widget_cleanups[id]) {
+            window._iskg_widget_cleanups[id] = [];
+        }
+        window._iskg_widget_cleanups[id].push(fn);
+    };
+
     // Remove a destroyed widget from the DOM and tear down its listeners.
     window.iskg_cleanup = function(id) {
         var el = document.getElementById(id);
         if (el) {
+            // Remove keyboard handlers
             if (el._iskg_key_fn) {
                 el.removeEventListener('keydown', el._iskg_key_fn);
                 el.removeEventListener('keyup', el._iskg_key_fn);
                 delete el._iskg_key_fn;
             }
+            // Remove gesture listeners (touchstart, touchend, touchmove, touchcancel)
+            if (el._iskg_gesture_fns) {
+                for (var type in el._iskg_gesture_fns) {
+                    var fn = el._iskg_gesture_fns[type];
+                    if (fn) el.removeEventListener(type, fn);
+                }
+                delete el._iskg_gesture_fns;
+            }
+            // Remove contextmenu listener
+            if (el._iskg_contextmenu_fn) {
+                el.removeEventListener('contextmenu', el._iskg_contextmenu_fn);
+                delete el._iskg_contextmenu_fn;
+            }
+            // Remove DnD source/target registration
+            delete window._iskg_dnd.sources[id];
+            delete window._iskg_dnd.targets[id];
+            // Remove breakpoint listener
+            var idx = window._iskg_bp.listeners.indexOf(id);
+            if (idx >= 0) window._iskg_bp.listeners.splice(idx, 1);
+            // Remove global key bindings for this widget (keep global ones without id)
+            window._iskg_global_keys = window._iskg_global_keys.filter(function(k) { return k.id === undefined || k.id !== id; });
+            // Call widget-specific cleanup functions
+            if (window._iskg_widget_cleanups[id]) {
+                window._iskg_widget_cleanups[id].forEach(function(fn) {
+                    try { fn(); } catch (e) { console.error("iskg cleanup error:", e); }
+                });
+                delete window._iskg_widget_cleanups[id];
+            }
+            // Remove the element
             el.remove();
         }
         // Tear down tooltips attached to this widget (created via _render_tooltip_js).
@@ -151,22 +214,32 @@ BRIDGE_JS = """
     window.iskg_register_gesture = function(id, gestures) {
         var el = document.getElementById(id);
         if (!el) {
-            // Retry once if element not yet mounted
-            if (!gestures._retry) {
-                gestures._retry = true;
+            // Retry with max attempts (10 retries = 500ms total)
+            var attempts = gestures._retry_attempts || 0;
+            if (attempts < 10) {
+                gestures._retry_attempts = attempts + 1;
                 setTimeout(function(){ iskg_register_gesture(id, gestures); }, 50);
             }
             return;
         }
         if (!gestures) gestures = {};
+        // Clean up existing gesture listeners to avoid duplicates on re-bind
+        if (el._iskg_gesture_fns) {
+            for (var type in el._iskg_gesture_fns) {
+                var fn = el._iskg_gesture_fns[type];
+                if (fn) el.removeEventListener(type, fn, {passive: true});
+            }
+        }
+        // Initialize gesture function storage for cleanup
+        el._iskg_gesture_fns = {};
         if (gestures.swipe) {
             var startX = 0, startY = 0, startTime = 0;
-            el.addEventListener('touchstart', function(e) {
+            var fnTouchStart = function(e) {
                 if (e.touches.length !== 1) return;
                 var t = e.touches[0];
                 startX = t.clientX; startY = t.clientY; startTime = Date.now();
-            }, {passive: true});
-            el.addEventListener('touchend', function(e) {
+            };
+            var fnTouchEnd = function(e) {
                 if (e.changedTouches.length !== 1) return;
                 var t = e.changedTouches[0];
                 var dx = t.clientX - startX;
@@ -176,18 +249,22 @@ BRIDGE_JS = """
                 if (dist < 30 || dt > 500) return; // not a swipe
                 var dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
                 iskg_bridge_event(id, 'swipe', JSON.stringify({ direction: dir, distance: Math.round(dist), duration: dt }));
-            }, {passive: true});
+            };
+            el.addEventListener('touchstart', fnTouchStart, {passive: true});
+            el.addEventListener('touchend', fnTouchEnd, {passive: true});
+            el._iskg_gesture_fns.touchstart = fnTouchStart;
+            el._iskg_gesture_fns.touchend = fnTouchEnd;
         }
         if (gestures.pinch) {
             var initialDist = 0, initialScale = 1;
-            el.addEventListener('touchstart', function(e) {
+            var fnTouchStart = function(e) {
                 if (e.touches.length === 2) {
                     var dx = e.touches[0].clientX - e.touches[1].clientX;
                     var dy = e.touches[0].clientY - e.touches[1].clientY;
                     initialDist = Math.sqrt(dx*dx + dy*dy);
                 }
-            }, {passive: true});
-            el.addEventListener('touchmove', function(e) {
+            };
+            var fnTouchMove = function(e) {
                 if (e.touches.length === 2 && initialDist > 0) {
                     var dx = e.touches[0].clientX - e.touches[1].clientX;
                     var dy = e.touches[0].clientY - e.touches[1].clientY;
@@ -195,23 +272,34 @@ BRIDGE_JS = """
                     var scale = dist / initialDist;
                     iskg_bridge_event(id, 'pinch', JSON.stringify({ scale: Math.round(scale * 100) / 100 }));
                 }
-            }, {passive: true});
-            el.addEventListener('touchend', function(e) {
+            };
+            var fnTouchEnd = function(e) {
                 if (e.touches.length < 2) initialDist = 0;
-            }, {passive: true});
+            };
+            el.addEventListener('touchstart', fnTouchStart, {passive: true});
+            el.addEventListener('touchmove', fnTouchMove, {passive: true});
+            el.addEventListener('touchend', fnTouchEnd, {passive: true});
+            el._iskg_gesture_fns.touchstart = fnTouchStart;
+            el._iskg_gesture_fns.touchmove = fnTouchMove;
+            el._iskg_gesture_fns.touchend = fnTouchEnd;
         }
         if (gestures.longpress) {
             var timer = null;
-            el.addEventListener('touchstart', function(e) {
+            var fnTouchStart = function(e) {
                 timer = setTimeout(function() {
                     var t = e.touches[0];
                     iskg_bridge_event(id, 'longpress', JSON.stringify({ x: t.clientX, y: t.clientY }));
                 }, gestures.longpress || 500);
-            }, {passive: true});
+            };
             var cancel = function() { if (timer) { clearTimeout(timer); timer = null; } };
+            el.addEventListener('touchstart', fnTouchStart, {passive: true});
             el.addEventListener('touchmove', cancel, {passive: true});
             el.addEventListener('touchend', cancel, {passive: true});
             el.addEventListener('touchcancel', cancel, {passive: true});
+            el._iskg_gesture_fns.touchstart = fnTouchStart;
+            el._iskg_gesture_fns.touchmove = cancel;
+            el._iskg_gesture_fns.touchend = cancel;
+            el._iskg_gesture_fns.touchcancel = cancel;
         }
     };
 
@@ -235,6 +323,80 @@ BRIDGE_JS = """
             window._iskg_bp_mql = mql;
         }
     }
+    // Cleanup global breakpoint listener (call on app destroy)
+    window.iskg_cleanup_breakpoints = function() {
+        if (window._iskg_bp_mql) {
+            if (window._iskg_bp_mql.removeEventListener) {
+                window._iskg_bp_mql.removeEventListener('change', iskg_check_breakpoint);
+            } else if (window._iskg_bp_mql.removeListener) {
+                window._iskg_bp_mql.removeListener(iskg_check_breakpoint);
+            }
+            window._iskg_bp_mql = null;
+        }
+        window._iskg_bp.listeners = [];
+    };
+
+    // Store global event handlers for cleanup
+    window._iskg_global_handlers = {
+        mousedown_ctx: null,
+        keydown_escape: null,
+        keydown_tab: null,
+        dragstart: null,
+        dragend: null,
+        dragover: null,
+        drop: null,
+        keydown_global_keys: null,
+        keydown_default_btn: null,
+    };
+
+    // Comprehensive cleanup for all global event listeners (call on app destroy)
+    window.iskg_cleanup_global = function() {
+        var h = window._iskg_global_handlers;
+        if (h.mousedown_ctx) {
+            document.removeEventListener('mousedown', h.mousedown_ctx);
+            h.mousedown_ctx = null;
+        }
+        if (h.keydown_escape) {
+            document.removeEventListener('keydown', h.keydown_escape);
+            h.keydown_escape = null;
+        }
+        if (h.keydown_tab) {
+            document.removeEventListener('keydown', h.keydown_tab);
+            h.keydown_tab = null;
+        }
+        if (h.dragstart) {
+            document.removeEventListener('dragstart', h.dragstart);
+            h.dragstart = null;
+        }
+        if (h.dragend) {
+            document.removeEventListener('dragend', h.dragend);
+            h.dragend = null;
+        }
+        if (h.dragover) {
+            document.removeEventListener('dragover', h.dragover);
+            h.dragover = null;
+        }
+        if (h.drop) {
+            document.removeEventListener('drop', h.drop);
+            h.drop = null;
+        }
+        if (h.keydown_global_keys) {
+            document.removeEventListener('keydown', h.keydown_global_keys);
+            h.keydown_global_keys = null;
+        }
+        if (h.keydown_default_btn) {
+            document.removeEventListener('keydown', h.keydown_default_btn);
+            h.keydown_default_btn = null;
+        }
+        // Clean up global key bindings
+        window._iskg_global_keys = [];
+        window._iskg_global_keys_bound = false;
+        // Clean up DnD registry
+        window._iskg_dnd = { sources: {}, targets: {} };
+        window._iskg_drag_widget = null;
+        // Clean up breakpoints
+        window.iskg_cleanup_breakpoints();
+    };
     function iskg_check_breakpoint() {
         var rootStyle = getComputedStyle(document.documentElement);
         var bp = rootStyle.getPropertyValue('--bp-active').trim().replace(/['"]/g, '');
@@ -301,11 +463,17 @@ BRIDGE_JS = """
             if (!_retry) setTimeout(function(){ iskg_bind_contextmenu(id, 1); }, 60);
             return;
         }
-        el.addEventListener('contextmenu', function(e) {
+        // Clean up existing contextmenu listener to avoid duplicates on re-bind
+        if (el._iskg_contextmenu_fn) {
+            el.removeEventListener('contextmenu', el._iskg_contextmenu_fn);
+        }
+        var fn = function(e) {
             e.preventDefault();
             window.__iskg_ctx_pos = { x: e.clientX, y: e.clientY };
             iskg_bridge_event(id, 'contextmenu', JSON.stringify({ x: e.clientX, y: e.clientY }));
-        });
+        };
+        el.addEventListener('contextmenu', fn);
+        el._iskg_contextmenu_fn = fn;
     };
 
     window.iskg_open_contextmenu = function(ownerId, itemsHtml) {
@@ -349,22 +517,25 @@ BRIDGE_JS = """
         var old = document.getElementById('iskg-ctx-popup');
         if (old) old.remove();
     };
-    document.addEventListener('mousedown', function(e) {
+    window._iskg_global_handlers.mousedown_ctx = function(e) {
         var p = document.getElementById('iskg-ctx-popup');
         if (p && !(e.target && p.contains(e.target))) iskg_close_contextmenu();
-    });
-    document.addEventListener('keydown', function(e) {
+    };
+    document.addEventListener('mousedown', window._iskg_global_handlers.mousedown_ctx);
+    window._iskg_global_handlers.keydown_escape = function(e) {
         if (e.key === 'Escape') iskg_close_contextmenu();
-    });
+    };
+    document.addEventListener('keydown', window._iskg_global_handlers.keydown_escape);
     // Sequential focus traversal with Tab / Shift+Tab across ISKG widgets.
     // Prevents the browser's native tabbing so ISKG controls the focus order.
-    document.addEventListener('keydown', function(e) {
+    window._iskg_global_handlers.keydown_tab = function(e) {
         if (e.key !== 'Tab') return;
         if (e.target && e.target.isContentEditable) return;
         e.preventDefault();
         if (typeof pywebview === 'undefined' || !pywebview.api || !pywebview.api.on_event) return;
         pywebview.api.on_event('__iskg_focus__', e.shiftKey ? 'tabprev' : 'tabnext', JSON.stringify(''));
-    });
+    };
+    document.addEventListener('keydown', window._iskg_global_handlers.keydown_tab);
 
     // Drag & drop between widgets (HTML5 DnD).
     window._iskg_dnd = { sources: {}, targets: {} };
@@ -372,25 +543,31 @@ BRIDGE_JS = """
         if (role === 'source' || role === 'both') window._iskg_dnd.sources[id] = true;
         if (role === 'target' || role === 'both') window._iskg_dnd.targets[id] = true;
     };
-    document.addEventListener('dragstart', function(e) {
+    window._iskg_global_handlers.dragstart = function(e) {
         var el = e.target && e.target.closest ? e.target.closest('[draggable="true"]') : null;
         if (!el || !el.id) return;
         window._iskg_drag_widget = el.id;
         try { e.dataTransfer.setData('text/plain', el.id); } catch(err) {}
         e.dataTransfer.effectAllowed = 'move';
-    });
-    document.addEventListener('dragend', function() { window._iskg_drag_widget = null; });
-    document.addEventListener('dragover', function(e) {
+    };
+    document.addEventListener('dragstart', window._iskg_global_handlers.dragstart);
+    window._iskg_global_handlers.dragend = function() { window._iskg_drag_widget = null; };
+    document.addEventListener('dragend', window._iskg_global_handlers.dragend);
+    window._iskg_global_handlers.dragover = function(e) {
         var el = e.target && e.target.closest ? e.target.closest('.iskg-drop-target') : null;
         if (!el || !el.id) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
-    });
-    document.addEventListener('drop', function(e) {
+    };
+    document.addEventListener('dragover', window._iskg_global_handlers.dragover);
+    window._iskg_global_handlers.drop = function(e) {
         var el = e.target && e.target.closest ? e.target.closest('.iskg-drop-target') : null;
         if (!el || !el.id) return;
         e.preventDefault();
         var src = window._iskg_drag_widget || (e.dataTransfer.getData ? e.dataTransfer.getData('text/plain') : '');
+        var r = el.getBoundingClientRect();
+        var data = JSON.stringify({
+            source: src,
         var r = el.getBoundingClientRect();
         var data = JSON.stringify({
             source: src,
@@ -404,13 +581,13 @@ BRIDGE_JS = """
     // Global (window-wide) key bindings, e.g. <Control-s>. Listens on
     // document so they fire regardless of which widget has focus.
     window._iskg_global_keys = [];
-    window.iskg_bind_global_key = function(evt, keyFilter, mods) {
-        var entry = { t: evt, k: keyFilter, m: mods };
+    window.iskg_bind_global_key = function(id, evt, keyFilter, mods) {
+        var entry = { id: id, t: evt, k: keyFilter, m: mods };
         window._iskg_global_keys.push(entry);
         if (!window._iskg_global_keys_bound) {
             window._iskg_global_keys_bound = true;
-            document.addEventListener('keydown', function(e) {
-                if (window._iskg_global_keys_bound) { /* keep */ }
+            window._iskg_global_handlers.keydown_global_keys = function(e) {
+                if (!window._iskg_global_keys_bound) return;
                 for (var i = 0; i < window._iskg_global_keys.length; i++) {
                     var ent = window._iskg_global_keys[i];
                     if (ent.t !== 'keypress') continue;
@@ -423,6 +600,11 @@ BRIDGE_JS = """
                     }
                     var data = JSON.stringify({key:e.key,code:e.code,ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey});
                     iskg_bridge_event('__iskg_global__', 'key', data);
+                }
+            };
+            document.addEventListener('keydown', window._iskg_global_handlers.keydown_global_keys);
+        }
+    };
                     return;
                 }
             });
@@ -495,7 +677,7 @@ def build_html(
     if default_button_id:
         default_button_script = (
             "window.iskg_default_button = " + _json.dumps(default_button_id) + ";\n"
-            "document.addEventListener('keydown', function(e) {\n"
+            "window._iskg_global_handlers.keydown_default_btn = function(e) {\n"
             "  if (e.key !== 'Enter') return;\n"
             "  var t = e.target.tagName;\n"
             "  if (t === 'TEXTAREA') return;\n"
@@ -505,7 +687,8 @@ def build_html(
             "  }\n"
             "  var b = document.getElementById(window.iskg_default_button);\n"
             "  if (b) { e.preventDefault(); b.click(); }\n"
-            "});\n"
+            "};\n"
+            "document.addEventListener('keydown', window._iskg_global_handlers.keydown_default_btn);\n"
         )
     else:
         default_button_script = ""

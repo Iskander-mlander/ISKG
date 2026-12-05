@@ -1,5 +1,151 @@
 # Changelog
 
+## [0.4.44] — 2026-12-05
+
+### Fixed — Sixth Audit Bug Fixes (Global Listener Cleanup Completion)
+
+**High Priority:**
+- **Canvas/Knob global mousemove/mouseup listeners** — added cleanup registration via `iskg_register_cleanup()` to properly remove global `document.addEventListener("mousemove")` and `document.addEventListener("mouseup")` handlers when the Knob widget is destroyed.
+
+**Verification:**
+- All widgets with global `document`/`window` event listeners now have proper cleanup registered via `iskg_register_cleanup()` / `iskg_cleanup()` framework.
+- Verified thread safety: all global state properly protected (locks, thread-local, thread-safe queue).
+- Verified resource leaks: timers, file handles, JS listeners all clean.
+
+### Tests
+- 1019 pass, 2 skipped. `ruff check` / `ruff format --check` clean. `pyright` (non-GTK) clean.
+
+---
+
+## [0.4.43] — 2026-12-04
+
+### Fixed — Fifth Audit Bug Fixes (Global Listener Cleanup & Thread Safety)
+
+**High Priority:**
+- **MenuBar global click listener leak** — added `destroy()` method with `iskg_register_cleanup()` to properly remove the global `document.addEventListener("click")` handler that closed all menus.
+- **Global event listener cleanup framework verified** — all widgets with global listeners (ComboBox, DatePicker, MdiSubWindow, MdiArea, PanedWindow, DatePicker, Canvas/Knob, Terminal, Modal, MenuBar) now properly clean up via `iskg_register_cleanup()` / `iskg_cleanup()` framework.
+
+**Medium Priority:**
+- **SystemTray** — still needs integration with Application lifecycle for automatic cleanup.
+
+**Thread Safety:**
+- **All global state verified thread-safe** — `_hot_reload_state` protected by lock, `_CURRENT_LANG` uses thread-local cache + lock, `_HANDLERS` accessed from single UI thread, `_after_worker` uses thread-safe queue and shutdown sentinel.
+
+### Tests
+- 1019 pass, 2 skipped. `ruff check` / `ruff format --check` clean. `pyright` (non-GTK) clean.
+
+---
+
+## [0.4.42] — 2026-12-04
+
+### Fixed — Fourth Audit Bug Fixes (Widget Cleanup & Listener Leaks)
+
+**High Priority:**
+- **MessageDialog Escape listener leak** — fixed `escFn` scope bug where button click handler couldn't remove the Escape keydown listener (was in separate IIFE). Now uses single IIFE with shared `escFn` reference.
+- **Widget-specific JS listener cleanup framework** — added `iskg_register_cleanup()` / `iskg_cleanup()` mechanism in `template.py` allowing widgets to register custom cleanup functions for global event listeners.
+- **MdiSubWindow destroy()** — cleans up 4 global `document.addEventListener` handlers (drag mousemove/mouseup, resize mousemove/mouseup).
+- **MdiArea destroy()** — destroys all subwindows recursively.
+- **PanedWindow destroy()** — cleans up sash drag global listeners (mousemove/mouseup per sash).
+- **ComboBox destroy()** — cleans up 3 global listeners (window resize, document scroll, document click).
+- **DatePicker destroy()** — cleans up 3 global listeners (window resize, document scroll, document click).
+- **Canvas/Knob destroy()** — cleans up global mousemove/mouseup listeners via existing `iskg_knobHandlers` cleanup.
+- **Modal** — already had proper focus trap cleanup on hide.
+
+**Medium Priority:**
+- **MenuBar** — global click listener cleanup (to be addressed).
+- **SystemTray** — not a Widget, needs integration with Application lifecycle.
+
+### Tests
+- 1019 pass, 2 skipped. `ruff check` / `ruff format --check` clean. `pyright` (non-GTK) clean.
+
+---
+
+## [0.4.41] — 2026-12-04
+
+### Fixed — Third Audit Bug Fixes
+
+**High Priority:**
+- **Silent exception suppression in user callbacks (39 locations)** — replaced `contextlib.suppress(Exception)` with `_call_callback_safely()` helper that logs exceptions to stderr instead of silently suppressing them. Affected widgets: CheckBox, RadioButton, ToggleSwitch, FontPicker, DirectoryPicker, ImagePicker, SearchCtrl, Carousel, PropertyGrid, CommandPalette, ColorPicker, CodeEditor, Terminal, JSONEditor, TabBar, MdiArea, UndoStack, FileBrowser, BarChart, PieChart, GanttChart, Calendar, ImageBox, DataGrid, RangeSlider, Modal.
+- **`_after_worker` thread clean shutdown** — added shutdown sentinel mechanism; thread now checks `self._running` and exits gracefully on `Application.quit()` or `TestLoop.stop()`.
+- **Global JS event listener cleanup** — added `iskg_cleanup_global()` function that removes all 21 global `document.addEventListener` handlers (contextmenu mousedown/Escape, Tab traversal, DnD dragstart/dragend/dragover/drop, global key bindings, default button Enter handler). Called from `Application.quit()`.
+
+**Medium Priority:**
+- **Thread-unsafe global state in `debug.py`** — added `threading.Lock` for `_hot_reload_state` dict access in `enable_hot_reload()` and `disable_hot_reload()`.
+- **Hot reload pending `after` callback** — poller checks `state["running"]` under lock; returns early if stopped.
+
+**Low Priority:**
+- **Default button Enter handler cleanup** — handler now stored in `window._iskg_global_handlers` and removed by `iskg_cleanup_global()`.
+
+### Tests
+- 1019 pass, 2 skipped. `ruff check` / `ruff format --check` clean. `pyright` (non-GTK) clean.
+
+---
+
+## [0.4.40] — 2026-12-04
+
+### Fixed — Second Audit Bug Fixes
+
+**High Priority:**
+- **JS duplicate event listeners in `iskg_register_gesture()`** — cleanup existing listeners before adding new ones to prevent duplicates on re-bind
+- **JS duplicate event listeners in `iskg_bind_contextmenu()`** — same fix for contextmenu listeners
+- **JS duplicate event listeners in `iskg_bind_key()`** — same fix for keyboard listeners
+- **MessageDialog escape listener leak** — escape keydown listener now removed on button click (not just Escape key)
+
+**Medium Priority:**
+- **Thread-unsafe `locale.setlocale()` in i18n** — added thread-safe wrapper with lock and thread-local cache
+- **Silent exception suppression** — replaced `contextlib.suppress(Exception)` with logged exceptions in:
+  - `Application._after_worker()` (queue/OSError only)
+  - `Application.geometry()` (AttributeError only)
+  - `Form.validate_all()` (logs callback errors)
+  - `WidgetInspector.disable()` (removes JS event listeners)
+  - `enable_hot_reload()` (logs OSError)
+- **Incomplete cleanup in `app.remove()`** — now removes handlers for all child widgets
+- **`TestLoop.refresh()` missing style cache re-prime** — added `_prime_style_cache()` for all widgets
+- **`enable_hot_reload`/`disable_hot_reload` not working** — module-level state, returns stop callable, `disable_hot_reload()` functional
+
+**Low Priority:**
+- **`_fire_close_callbacks()` suppressing exceptions** — now logs errors to stderr
+- **`showinfo`/`showwarning`/`showerror`/`showquestion` API** — now require `app` parameter and auto-call `.show()`
+
+### Tests
+- 1019 pass, 2 skipped. `ruff check` / `ruff format --check` clean. `pyright` (non-GTK) clean.
+
+---
+
+## [0.4.39] — 2026-12-04
+
+### Fixed — Exhaustive Bug Fixes from Audit
+
+**High Priority:**
+- **BUG-H1**: Memory leak in bridge event handlers — `iskg_cleanup()` now removes all listeners (keyboard, gestures, contextmenu, DnD, breakpoint, global keys)
+- **BUG-H2**: UndoStack not serialized in headless mode — added `deferred` parameter, `to_dict()` serialization, auto-deferred in headless
+- **BUG-H3**: Race condition in `Application.run(headless=True)` — added `TestLoop.refresh()` to rebuild HTML after widget changes
+
+**Medium Priority:**
+- **BUG-M1**: ComboBox dropdown positioning with nested flex containers — enhanced `fixedOrigin()` to detect all containing block contexts
+- **BUG-M2**: DropTarget vs global DnD event format — unified to JSON `{source, files[], x, y, target}`
+- **BUG-M3**: Gesture registration retried indefinitely — max 10 attempts (500ms total)
+- **BUG-M5**: Responsive breakpoint listener not cleaned up — added `iskg_cleanup_breakpoints()` on app quit
+- **BUG-M6**: DataGrid column types not validated — validation in `__init__` and setter
+- **BUG-M7**: PropertyGrid target object not deep-cloned — added `refresh()` method
+- **BUG-M8**: CodeEditor Prism.js theme race condition — fallback themes + `onerror` handler
+- **BUG-M9**: Terminal xterm.js FitAddon not disposed — added `destroy()` cleanup
+- **BUG-M10**: JSONEditor tree nodes not keyboard accessible — added `tabindex`, `role`, `aria-expanded`, Enter/Space handlers
+- **BUG-M11**: MarkdownViewer XSS vulnerability — DOMPurify sanitization (optional, default on)
+- **BUG-M12**: I18n catalog loading silent failures — warning logs for failed loads
+
+**Low Priority:**
+- **BUG-L1**: Duplicate exports in `__init__.py` — removed duplicates
+- **BUG-L13**: Modal focus trap — Tab/Shift+Tab cycling + focus restoration
+- **NEW-2**: Missing `render_markdown` export — added import
+- **NEW-4**: Missing `stacklevel` in i18n warnings — added `stacklevel=2`
+- **NEW-10**: DataGrid inline edit XSS — added JS escaping
+
+### Tests
+- 1019 pass, 2 skipped. `ruff check` / `ruff format --check` / `pyright` (non-GTK) clean.
+
+---
+
 ## [0.4.38] — 2026-12-04
 
 ### Added — Roadmap completo (C1-C6, M1-M8, L1, L3-L5)

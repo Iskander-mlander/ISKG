@@ -1,0 +1,1 @@
+{"name": "simple", "description": "Minimal ISKG app with auto-layout and sensible defaults", "files": ["app.py.tmpl", "requirements.txt.tmpl", "README.md.tmpl"]}

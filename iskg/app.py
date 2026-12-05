@@ -27,7 +27,7 @@ if os.name == "posix":
     os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
     os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
-from .base import Widget
+from .base import Widget, _call_callback_safely
 from .template import build_html
 from .theme import IFAZ_CSS
 
@@ -275,7 +275,8 @@ class Application:
         self._window_min: tuple[int, int] | None = None
 
         self._root_widgets: list[Widget] = []
-        self._running = False
+        self._running = True
+        self._headless = False
         self._close_fired = False
         self._on_close_callbacks: list[Callable] = []
         self._event_handlers: dict[str, list[Callable]] = {}
@@ -291,6 +292,8 @@ class Application:
         # the callback execution so two timers firing at the same
         # millisecond can never race on _deferred_sync or widget state.
         self._after_queue: queue.PriorityQueue = queue.PriorityQueue()
+        # Sentinel object to signal the worker thread to shut down.
+        self._after_shutdown_sentinel = object()
         self._after_thread = threading.Thread(
             target=self._after_worker, daemon=True, name="iskg-after"
         )
@@ -326,10 +329,13 @@ class Application:
         return widget
 
     def remove(self, widget: Widget) -> None:
-        """Unregister a root-level widget."""
+        """Unregister a root-level widget and all its children."""
         if widget in self._root_widgets:
             self._root_widgets.remove(widget)
-            _HANDLERS.pop(widget._id, None)
+            # Remove handler for this widget and all descendants
+            for _, w in widget._collect_widgets():
+                if isinstance(w, Widget):
+                    _HANDLERS.pop(w._id, None)
 
     def on_close(self, callback: Callable) -> None:
         """Register a callback to call when the window is closed."""
@@ -395,8 +401,7 @@ class Application:
             *args: payload forwarded to every subscribed handler.
         """
         for handler in list(self._event_handlers.get(event, [])):
-            with contextlib.suppress(Exception):
-                handler(*args)
+            _call_callback_safely(handler, *args)
         return self
 
     def bind(self, event: str, callback: Callable | None = None) -> Callable:
@@ -563,7 +568,8 @@ class Application:
             try:
                 self._x = self._window.x
                 self._y = self._window.y
-            except Exception:
+            except AttributeError:
+                # Window may not have x/y attributes on some backends
                 pass
         return (
             self._x,
@@ -688,6 +694,7 @@ class Application:
                      (returns a :class:`TestLoop` for inspection). Default False.
         """
         if headless:
+            self._headless = True
             return self.test_loop()
 
         from ._vendor import try_import
@@ -803,11 +810,15 @@ class Application:
         """Drain the after-queue: pop the next callback whose delay has
         elapsed, sleep until then, then run it. Serialises every timer
         callback on this single thread."""
-        while True:
+        while self._running:
             try:
-                fire_at, _counter, timer_id, callback = self._after_queue.get()
-            except Exception:
+                item = self._after_queue.get(timeout=0.1)
+            except (queue.Empty, OSError):
                 continue
+            # Check for shutdown sentinel
+            if item is self._after_shutdown_sentinel:
+                break
+            fire_at, _counter, timer_id, callback = item
             now = time.monotonic()
             delay = fire_at - now
             if delay > 0:
@@ -1104,12 +1115,13 @@ class Application:
         """Global :class:`UndoStack` shared by widgets bound to it.
 
         Created lazily on first access so applications that never use
-        undo/redo pay no cost.
+        undo/redo pay no cost. In headless mode, uses deferred execution
+        so commands can be inspected without side effects.
         """
         if self._undo_stack is None:
             from .widgets._toolbar import UndoStack
 
-            self._undo_stack = UndoStack()
+            self._undo_stack = UndoStack(deferred=self._headless)
         return self._undo_stack
 
     @undo_stack.setter
@@ -1190,9 +1202,16 @@ class Application:
             return
         self._close_fired = True
         self.emit("closing")
-        with contextlib.suppress(Exception):
-            for cb in self._on_close_callbacks:
+        for cb in self._on_close_callbacks:
+            try:
                 cb()
+            except Exception as exc:
+                import sys
+
+                print(
+                    f"[ISKG:close] on_close callback raised: {type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
 
     def quit(self) -> None:
         """Close the application window, fire ``on_close`` and exit the main loop.
@@ -1203,7 +1222,12 @@ class Application:
         if self._window:
             with contextlib.suppress(Exception):
                 self._window.destroy()
+            # Clean up all global JS listeners (breakpoints, gestures, DnD, keys, etc.)
+            if self._running:
+                self._eval_js("iskg_cleanup_global();")
         self._running = False
+        # Wake up the after-worker thread so it can exit cleanly.
+        self._after_queue.put(self._after_shutdown_sentinel)
         self._fire_close_callbacks()
 
     def set_clipboard(self, text: str) -> None:
@@ -1528,6 +1552,7 @@ class Application:
             loop.stop()
         """
         self._running = True
+        self._headless = True
         self._window = _TestWindow()
         self._refresh_window_min()
         self._flush_pending_js()
@@ -1576,10 +1601,28 @@ class TestLoop:
         payload = json.dumps(data) if data is not None else None
         _JSAPI_INSTANCE.on_event(widget_id, event_name, payload)
 
+    def refresh(self) -> None:
+        """Rebuild the HTML from the current widget tree.
+
+        Useful after adding/removing widgets in headless mode.
+        """
+        self._html = self._app._build_html()
+        # Clear JS calls since we have a fresh build
+        if isinstance(self._app._window, _TestWindow):
+            self._app._window.js_calls.clear()
+        # Re-prime style cache for all widgets so subsequent _sync() calls
+        # don't re-emit bytes already in the new DOM
+        for root in self._app._root_widgets:
+            for _, w in root._collect_widgets():
+                if isinstance(w, Widget):
+                    w._prime_style_cache()
+
     def stop(self) -> None:
         """Tear down the loop: stop the app and fire ``on_close`` callbacks."""
         self._app._running = False
         self._app._window = None
+        # Wake up the after-worker thread so it can exit cleanly.
+        self._app._after_queue.put(self._app._after_shutdown_sentinel)
         self._app._fire_close_callbacks()
 
 

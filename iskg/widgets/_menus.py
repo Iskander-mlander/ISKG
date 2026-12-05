@@ -251,7 +251,12 @@ class MenuBar(Widget):
       if(sub)scheduleHide();
     }};
   }});
-  document.addEventListener("click",function(){{hideAll();}});
+  var hideAllClick = function(){{hideAll();}};
+  document.addEventListener("click", hideAllClick);
+  // Register cleanup for global click listener
+  iskg_register_cleanup("{self._id}", function(){{
+    document.removeEventListener("click", hideAllClick);
+  }});
 }})();'''
 
     def _render_update_js(self) -> str:
@@ -282,3 +287,9 @@ class MenuBar(Widget):
             if cmd:
                 cmd()
         super()._handle_bridge_event(event_name, event_data)
+
+    def destroy(self) -> None:
+        """Destroy the MenuBar and clean up JS global event listeners."""
+        if self._app and self._app._running:
+            self._eval_js(f'iskg_cleanup("{self._id}");')
+        super().destroy()

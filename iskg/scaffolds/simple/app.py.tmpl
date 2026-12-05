@@ -1,0 +1,13 @@
+from iskg import Application, VBox, HBox, Label, Button, Entry
+
+def main():
+    app = Application(title="Simple App", width=600, height=400)
+    with VBox(gap=8) as root:
+        Label("Hello ISKG")
+        Entry(placeholder="Type here...")
+        HBox(gap=6).button("OK").button("Cancel")
+    app.add(root)
+    app.run()
+
+if __name__ == "__main__":
+    main()

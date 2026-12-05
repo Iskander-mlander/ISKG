@@ -8,14 +8,13 @@
 
 from __future__ import annotations
 
-import contextlib
 import html as _html
 import json
 import re
 from collections.abc import Callable
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 
 # ─── PropertyGrid ───────────────────────────────────────────────────────
 
@@ -173,12 +172,22 @@ class PropertyGrid(Widget):
                 setattr(self._target, name, v)
                 cmd = self._config_dict.get("command")
                 if cmd is not None:
-                    with contextlib.suppress(Exception):
-                        cmd(name, v)
+                    _call_callback_safely(cmd, name, v)
             except (ValueError, TypeError):
                 pass
         else:
             super()._handle_bridge_event(event_name, event_data)
+
+    def refresh(self) -> None:
+        """Refresh the grid from the current target object state.
+
+        Call this after externally mutating the target object to update the UI.
+        """
+        self._sync()
+
+    def refresh_from_target(self) -> None:
+        """Alias for :meth:`refresh` for clarity."""
+        self.refresh()
 
 
 # ─── CommandPalette (VSCode-style) ─────────────────────────────────────
@@ -299,8 +308,7 @@ class CommandPalette(Widget):
             cmds = self._filtered()
             if 0 <= self._selected < len(cmds):
                 cb = cmds[self._selected][3]
-                with contextlib.suppress(Exception):
-                    cb()
+                _call_callback_safely(cb)
                 self.close_palette()
         elif event_name == "close":
             self.close_palette()
@@ -310,8 +318,7 @@ class CommandPalette(Widget):
                 cmds = self._filtered()
                 if 0 <= idx < len(cmds):
                     cb = cmds[idx][3]
-                    with contextlib.suppress(Exception):
-                        cb()
+                    _call_callback_safely(cb)
                     self.close_palette()
             except (ValueError, TypeError):
                 pass
@@ -380,9 +387,12 @@ class MarkdownViewer(Widget):
         use_cdn: if True, use marked.js from CDN for full CommonMark support.
             If False, use built-in lightweight parser.
         theme: CSS theme for rendered markdown (``"github"``, ``"gitlab"``, ``"none"``).
+        sanitize: if True, sanitize HTML output with DOMPurify to prevent XSS.
+            Defaults to True for security.
     """
 
     _MARKED_CDN = "https://cdn.jsdelivr.net/npm/marked@11.1.1/lib/marked.umd.min.js"
+    _DOMPURIFY_CDN = "https://cdn.jsdelivr.net/npm/dompurify@3.0.8/dist/purify.min.js"
     _THEMES = {
         "github": "https://cdn.jsdelivr.net/npm/@primer/css@21.3.0/dist/primer.css",
         "gitlab": "https://cdn.jsdelivr.net/npm/gitlab-css@1.0.0/dist/gitlab.css",
@@ -395,12 +405,14 @@ class MarkdownViewer(Widget):
         markdown: str = "",
         use_cdn: bool = True,
         theme: str = "github",
+        sanitize: bool = True,
         **kwargs: Any,
     ) -> None:
         super().__init__(parent, **kwargs)
         self._config_dict["markdown"] = markdown
         self._config_dict["use_cdn"] = use_cdn
         self._config_dict["theme"] = theme
+        self._config_dict["sanitize"] = sanitize
 
     @property
     def markdown(self) -> str:
@@ -422,9 +434,22 @@ class MarkdownViewer(Widget):
         use_cdn = self._config_dict.get("use_cdn", True)
         theme = self._config_dict.get("theme", "github")
         theme_url = self._THEMES.get(theme, "")
+        sanitize = self._config_dict.get("sanitize", True)
 
         if not use_cdn:
             return ""
+
+        sanitize_js = ""
+        if sanitize:
+            sanitize_js = f'''
+    var purify = document.createElement("script");
+    purify.src = "{self._DOMPURIFY_CDN}";
+    document.head.appendChild(purify);
+    purify.onload = function() {{
+        if (window.DOMPurify) {{
+            window._iskg_purify = window.DOMPurify;
+        }}
+    }};'''
 
         return f'''(function(){{
   var viewer = document.getElementById("{self._id}");
@@ -433,10 +458,15 @@ class MarkdownViewer(Widget):
   marked.src = "{self._MARKED_CDN}";
   document.head.appendChild(marked);
   {"var themeLink = document.createElement('link'); themeLink.rel = 'stylesheet'; themeLink.href = '" + theme_url + "'; document.head.appendChild(themeLink);" if theme_url else ""}
+  {sanitize_js}
   marked.onload = function() {{
     if(window.marked) {{
       var md = `{json.dumps(self._config_dict.get("markdown", ""))}`;
-      viewer.innerHTML = marked.parse(md);
+      var html = marked.parse(md);
+      if (window._iskg_purify) {{
+          html = window._iskg_purify.sanitize(html);
+      }}
+      viewer.innerHTML = html;
     }}
   }};
 }})();'''
@@ -556,8 +586,7 @@ class GraphicsView(Widget):
             self._config_dict["selected"] = str(event_data or "")
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(self._config_dict["selected"])
+                _call_callback_safely(cmd, self._config_dict["selected"])
             self._sync()
         else:
             super()._handle_bridge_event(event_name, event_data)
@@ -590,6 +619,31 @@ class CodeEditor(Widget):
         "coy": "themes/prism-coy.min.css",
         "solarizedlight": "themes/prism-solarizedlight.min.css",
         "funky": "themes/prism-funky.min.css",
+    }
+    # Fallback themes for offline use (minimal subset)
+    _FALLBACK_THEMES = {
+        "default": "",
+        "okaidia": """
+/* Okaidia theme fallback */
+code[class*="language-"], pre[class*="language-"] { color: #f8f8f2; background: none; text-shadow: 0 1px rgba(0,0,0,0.3); font-family: Consolas, Monaco, 'Andale Mono', 'Ubuntu Mono', monospace; font-size: 1em; text-align: left; white-space: pre; word-spacing: normal; word-break: normal; word-wrap: normal; line-height: 1.5; tab-size: 4; hyphens: none; }
+.token.comment, .token.prolog, .token.doctype, .token.cdata { color: #6272a4; }
+.token.punctuation { color: #f8f8f2; }
+.token.namespace { opacity: .7; }
+.token.property, .token.tag, .token.constant, .token.symbol, .token.deleted { color: #ff79c6; }
+.token.boolean, .token.number { color: #bd93f9; }
+.token.selector, .token.attr-name, .token.string, .token.char, .token.builtin, .token.inserted { color: #50fa7b; }
+.token.operator, .token.entity, .token.url, .language-css .token.string, .style .token.string, .token.variable { color: #f8f8f2; }
+.token.atrule, .token.attr-value, .token.keyword { color: #8be9fd; }
+.token.function, .token.class-name { color: #f1fa8c; }
+.token.regex, .token.important { color: #ffb86c; }
+.token.important, .token.bold { font-weight: bold; }
+.token.italic { font-style: italic; }
+.token.entity { cursor: help; }""",
+        "tomorrow": "",
+        "twilight": "",
+        "coy": "",
+        "solarizedlight": "",
+        "funky": "",
     }
 
     def __init__(
@@ -659,6 +713,7 @@ class CodeEditor(Widget):
         theme_link = (
             f'<link rel="stylesheet" href="{self._PRISM_CDN}/{theme_css}">' if theme_css else ""
         )
+        fallback_theme = self._FALLBACK_THEMES.get(theme, "")
 
         return f'''(function(){{
   var editor = document.getElementById("{self._id}");
@@ -676,6 +731,18 @@ class CodeEditor(Widget):
   css.href = "{self._PRISM_CDN}/prism.min.css";
   document.head.appendChild(css);
   {theme_link}
+  prism.onerror = function() {{
+    // CDN failed, inject fallback theme and basic prism
+    if ({json.dumps(fallback_theme)}) {{
+      var style = document.createElement("style");
+      style.textContent = {json.dumps(fallback_theme)};
+      document.head.appendChild(style);
+    }}
+    // Minimal inline Prism for basic highlighting
+    if (!window.Prism) {{
+      window.Prism = {{ languages: {{}}, highlightAllUnder: function() {{}} }};
+    }}
+  }};
   prism.onload = function() {{
     if(window.Prism) {{
       Prism.highlightAllUnder(editor);
@@ -692,8 +759,7 @@ class CodeEditor(Widget):
             self._config_dict["code"] = str(event_data or "")
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(self._config_dict["code"])
+                _call_callback_safely(cmd, self._config_dict["code"])
             self._sync()
         else:
             super()._handle_bridge_event(event_name, event_data)
@@ -789,7 +855,10 @@ class Terminal(Widget):
         var fitAddon = new FitAddon.FitAddon();
         term.loadAddon(fitAddon);
         fitAddon.fit();
-        window.addEventListener("resize", function() {{ fitAddon.fit(); }});
+        var resizeHandler = function() {{ fitAddon.fit(); }};
+        window.addEventListener("resize", resizeHandler);
+        container._iskg_fit_addon = fitAddon;
+        container._iskg_resize_handler = resizeHandler;
       }}
       if(window.WebglAddon) {{
         try {{ term.loadAddon(new WebglAddon.WebglAddon()); }} catch(e) {{}}
@@ -802,6 +871,24 @@ class Terminal(Widget):
         var el = document.getElementById(id);
         if(el && el._iskg_term) el._iskg_term.write(data);
       }};
+      // Cleanup function
+      window.iskg_terminal_cleanup_{self._id} = function() {{
+        var el = document.getElementById("{self._id}");
+        if(el) {{
+          if(el._iskg_term) {{
+            el._iskg_term.dispose();
+            el._iskg_term = null;
+          }}
+          if(el._iskg_fit_addon) {{
+            el._iskg_fit_addon.dispose();
+            el._iskg_fit_addon = null;
+          }}
+          if(el._iskg_resize_handler) {{
+            window.removeEventListener("resize", el._iskg_resize_handler);
+            el._iskg_resize_handler = null;
+          }}
+        }}
+      }};
     }}
   }};
 }})();'''
@@ -810,10 +897,15 @@ class Terminal(Widget):
         if event_name == "input":
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(str(event_data))
+                _call_callback_safely(cmd, str(event_data))
         else:
             super()._handle_bridge_event(event_name, event_data)
+
+    def destroy(self) -> None:
+        """Destroy the terminal and clean up xterm.js resources."""
+        if self._app and self._app._running:
+            self._eval_js(f"iskg_terminal_cleanup_{self._id}();")
+        super().destroy()
 
 
 # ─── JSONEditor ─────────────────────────────────────────────────────────
@@ -881,16 +973,25 @@ class JSONEditor(Widget):
     var keyHtml = escapeHtml(String(key));
     if(val === null) {{
       div.innerHTML = '<span class="iskg-json-key">' + keyHtml + ':</span> <span class="iskg-json-null">null</span>';
-    }} else if(Array.isArray(val)) {{
+    }} else     if(Array.isArray(val)) {{
       var toggle = document.createElement("span");
       toggle.className = "iskg-json-toggle";
       toggle.textContent = "▼";
+      toggle.setAttribute("role", "button");
+      toggle.setAttribute("tabindex", "0");
+      toggle.setAttribute("aria-expanded", "true");
       toggle.onclick = function() {{
         var ch = this.parentNode.querySelector(".iskg-json-children");
         if(ch.style.display === "none") {{
-          ch.style.display = "block"; this.textContent = "▼";
+          ch.style.display = "block"; this.textContent = "▼"; this.setAttribute("aria-expanded", "true");
         }} else {{
-          ch.style.display = "none"; this.textContent = "▶";
+          ch.style.display = "none"; this.textContent = "▶"; this.setAttribute("aria-expanded", "false");
+        }}
+      }};
+      toggle.onkeydown = function(e) {{
+        if(e.key === "Enter" || e.key === " ") {{
+          e.preventDefault();
+          this.click();
         }}
       }};
       div.appendChild(toggle);
@@ -906,12 +1007,21 @@ class JSONEditor(Widget):
       var toggle = document.createElement("span");
       toggle.className = "iskg-json-toggle";
       toggle.textContent = "▼";
+      toggle.setAttribute("role", "button");
+      toggle.setAttribute("tabindex", "0");
+      toggle.setAttribute("aria-expanded", "true");
       toggle.onclick = function() {{
         var ch = this.parentNode.querySelector(".iskg-json-children");
         if(ch.style.display === "none") {{
-          ch.style.display = "block"; this.textContent = "▼";
+          ch.style.display = "block"; this.textContent = "▼"; this.setAttribute("aria-expanded", "true");
         }} else {{
-          ch.style.display = "none"; this.textContent = "▶";
+          ch.style.display = "none"; this.textContent = "▶"; this.setAttribute("aria-expanded", "false");
+        }}
+      }};
+      toggle.onkeydown = function(e) {{
+        if(e.key === "Enter" || e.key === " ") {{
+          e.preventDefault();
+          this.click();
         }}
       }};
       div.appendChild(toggle);
@@ -962,10 +1072,14 @@ class JSONEditor(Widget):
                 self._config_dict["data"] = _json.loads(str(event_data))
                 cmd = self._config_dict.get("command")
                 if cmd is not None:
-                    with contextlib.suppress(Exception):
-                        cmd(self._config_dict["data"])
+                    _call_callback_safely(cmd, self._config_dict["data"])
                 self._sync()
-            except Exception:
-                pass
+            except Exception as exc:
+                import sys
+
+                print(
+                    f"[ISKG:JSONEditor] failed to parse JSON: {type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
         else:
             super()._handle_bridge_event(event_name, event_data)

@@ -274,12 +274,17 @@ class Knob(Widget):
         end_angle = 315
         return f'''(function(){{
   if(!window._iskg_knobHandlers){{window._iskg_knobHandlers={{}};
-    document.addEventListener("mousemove",function(e){{
+    var knobMove = function(e){{
       var k=window._iskg_activeKnob,h=k&&window._iskg_knobHandlers[k];
       if(h)h.onMove(e);
-    }});
-    document.addEventListener("mouseup",function(){{
-      window._iskg_activeKnob=null;
+    }};
+    var knobEnd = function(){{ window._iskg_activeKnob=null; }};
+    document.addEventListener("mousemove", knobMove);
+    document.addEventListener("mouseup", knobEnd);
+    // Register cleanup for global event listeners
+    iskg_register_cleanup("{self._id}", function(){{
+      document.removeEventListener("mousemove", knobMove);
+      document.removeEventListener("mouseup", knobEnd);
     }});
   }}
   var cv=document.getElementById("{self._id}-cv");

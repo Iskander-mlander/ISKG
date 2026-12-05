@@ -6,12 +6,11 @@ without bloating the public API.
 
 from __future__ import annotations
 
-import contextlib
 import json
 from collections.abc import Callable
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 
 # ─── ColorPicker ────────────────────────────────────────────────────────
 
@@ -174,8 +173,7 @@ if(bIn)bIn.value={b};'''
             self._config_dict["color"] = val
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(val)
+                _call_callback_safely(cmd, val)
         super()._handle_bridge_event(event_name, event_data)
 
 
@@ -257,19 +255,52 @@ class Modal(Widget):
 </div>'''
 
     def _render_js(self) -> str:
-        return f'''(function(){{
+        js = """(function(){
   var id="{self._id}";
   var close=document.getElementById(id+"-close");
   var back=document.getElementById(id+"-backdrop");
-  function hide(){{
+  var frame=document.getElementById(id).querySelector(".iskg-modal-frame");
+  var previousActiveElement = null;
+  function trapFocus(e) {
+    if(!frame) return;
+    var focusable = frame.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    var firstFocusable = focusable[0];
+    var lastFocusable = focusable[focusable.length - 1];
+    if(e.key === "Tab") {
+      if(e.shiftKey) {
+        if(document.activeElement === firstFocusable) {
+          e.preventDefault();
+          lastFocusable.focus();
+        }
+      } else {
+        if(document.activeElement === lastFocusable) {
+          e.preventDefault();
+          firstFocusable.focus();
+        }
+      }
+    }
+  }
+  function show() {
+    previousActiveElement = document.activeElement;
+    if(frame) {
+      frame.addEventListener("keydown", trapFocus);
+      var focusable = frame.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if(focusable.length > 0) focusable[0].focus();
+    }
+  }
+  function hide(){
     var m=document.getElementById(id);
     if(m)m.style.display="none";
+    if(frame) frame.removeEventListener("keydown", trapFocus);
+    if(previousActiveElement) previousActiveElement.focus();
     iskg_bridge_event(id,"close","");
-  }}
+  }
   if(close)close.onclick=hide;
   if(back)back.onclick=hide;
-  window._iskg_modal_hide_{{id}}=hide;
-}})();'''
+  window._iskg_modal_hide_{id}=hide;
+  window._iskg_modal_show_{id}=show;
+}})();"""
+        return f"""{js}"""
 
     def _render_update_js(self) -> str:
         visible = self._config_dict.get("visible", False)
@@ -279,8 +310,7 @@ class Modal(Widget):
         if event_name == "close":
             self.hide()
             if self._on_close is not None:
-                with contextlib.suppress(Exception):
-                    self._on_close()
+                _call_callback_safely(self._on_close)
         super()._handle_bridge_event(event_name, event_data)
 
 
@@ -490,6 +520,5 @@ if(fill){{fill.style.left={lp}+"%";fill.style.width={hp - lp}+"%";}}'''
                 pass
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(self.low, self.high)
+                _call_callback_safely(cmd, self.low, self.high)
         super()._handle_bridge_event(event_name, event_data)

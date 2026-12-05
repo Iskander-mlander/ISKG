@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 from ..metrics import (
     BUTTON_BORDER,
     BUTTON_FONT_SIZE,
@@ -521,8 +521,7 @@ class CheckBox(Widget):
             self._config_dict["checked"] = event_data == "true"
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(self.checked)
+                _call_callback_safely(cmd, self.checked)
         super()._handle_bridge_event(event_name, event_data)
 
     def _own_min_size(self) -> tuple[int, int]:
@@ -663,8 +662,7 @@ class RadioButton(Widget):
                 self._variable.set(self.value, _from_widget=self)
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(self.value)
+                _call_callback_safely(cmd, self.value)
         super()._handle_bridge_event(event_name, event_data)
         self._variable_handled = False
 
@@ -984,9 +982,11 @@ function fixedOrigin(){{
   var e=wrap.parentElement;
   while(e&&e!==document.documentElement){{
     var s=getComputedStyle(e);
-    var t=s.transform, f=s.filter, p=s.perspective, c=s.contain||"", w=s.willChange||"";
-    if((t&&t!=="none")||(f&&f!=="none")||(p&&p!=="none")||
-       c.indexOf("paint")>=0||w.indexOf("transform")>=0){{
+    var t=s.transform, f=s.filter, bf=s.backdropFilter, p=s.perspective, c=s.contain||"", w=s.willChange||"", op=s.opacity, iso=s.isolation, ov=s.overflow;
+    if((t&&t!=="none")||(f&&f!=="none")||(bf&&bf!=="none")||(p&&p!=="none")||
+       c.indexOf("paint")>=0||w.indexOf("transform")>=0||
+       (op<1&&s.zIndex!=="auto")||iso==="isolate"||
+       (ov!=="visible"&&ov!=="clip"&&e!==document.body)){{
       var er=e.getBoundingClientRect();
       return {{x:er.left,y:er.top}};
     }}
@@ -1036,15 +1036,28 @@ drop.onclick=function(e){{var item=e.target.closest(".iskg-cb-item");
   }}
 }};
 {editable_js}
-window.addEventListener("resize",function(){{if(drop.style.display=="block")placeDrop();}});
-document.addEventListener("scroll",function(){{if(drop.style.display=="block")placeDrop();}},true);
-document.addEventListener("click",function(e){{
-  if(!wrap.contains(e.target))closeDrop();
-}});
-}}());'''
+  var resizeHandler = function(){{if(drop.style.display=="block")placeDrop();}};
+  var scrollHandler = function(){{if(drop.style.display=="block")placeDrop();}};
+  var clickHandler = function(e){{if(!wrap.contains(e.target))closeDrop();}};
+  window.addEventListener("resize", resizeHandler);
+  document.addEventListener("scroll", scrollHandler, true);
+  document.addEventListener("click", clickHandler);
+  // Register cleanup for global event listeners
+  iskg_register_cleanup("{self._id}", function(){{
+    window.removeEventListener("resize", resizeHandler);
+    document.removeEventListener("scroll", scrollHandler, true);
+    document.removeEventListener("click", clickHandler);
+  }});
+}})();'''
 
     def _default_takefocus(self) -> bool:
         return True
+
+    def destroy(self) -> None:
+        """Destroy the ComboBox and clean up JS global event listeners."""
+        if self._app and self._app._running:
+            self._eval_js(f'iskg_cleanup("{self._id}");')
+        super().destroy()
 
     def _render_update_js(self) -> str:
         cur = self._config_dict.get("current", 0)
@@ -1552,8 +1565,7 @@ class ToggleSwitch(Widget):
             self._config_dict["checked"] = event_data == "true"
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(self.checked)
+                _call_callback_safely(cmd, self.checked)
         super()._handle_bridge_event(event_name, event_data)
 
     def _render(self) -> str:

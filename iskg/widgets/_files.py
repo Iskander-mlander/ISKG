@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import contextlib
 import os
 from collections.abc import Callable
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 
 
 def _scan_dir(path: str) -> list[dict]:
@@ -152,6 +151,5 @@ class FileBrowser(Widget):
             self._config_dict["selected_path"] = str(event_data or "")
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(self._config_dict["selected_path"])
+                _call_callback_safely(cmd, self._config_dict["selected_path"])
         super()._handle_bridge_event(event_name, event_data)

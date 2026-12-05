@@ -7,12 +7,11 @@ optional range mode. Inspired by Qt's ``QCalendarWidget``.
 from __future__ import annotations
 
 import calendar
-import contextlib
 import datetime as _dt
 from collections.abc import Callable
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 
 
 def _date_to_dict(d: _dt.date) -> dict[str, int]:
@@ -182,8 +181,7 @@ class Calendar(Widget):
                 self._config_dict["date"] = new
                 cmd = self._config_dict.get("command")
                 if cmd is not None:
-                    with contextlib.suppress(Exception):
-                        cmd(new)
+                    _call_callback_safely(cmd, new)
                 self._sync()
             except (ValueError, TypeError):
                 pass

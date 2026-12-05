@@ -9,12 +9,11 @@
 
 from __future__ import annotations
 
-import contextlib
 import json
 from collections.abc import Callable
 from typing import Any
 
-from ..base import Widget
+from ..base import Widget, _call_callback_safely
 from ._controls import Button
 from ._layout import HBox
 
@@ -119,8 +118,7 @@ class ToolBar(Widget):
             self._config_dict["active_id"] = aid
             cmd = self._config_dict.get("command")
             if cmd is not None:
-                with contextlib.suppress(Exception):
-                    cmd(aid)
+                _call_callback_safely(cmd, aid)
             self._sync()
         else:
             super()._handle_bridge_event(event_name, event_data)
@@ -207,6 +205,12 @@ class MdiSubWindow(Widget):
     def close(self) -> None:
         self._config_dict["open"] = False
         self._sync()
+
+    def destroy(self) -> None:
+        """Destroy the subwindow and clean up JS global event listeners."""
+        if self._app and self._app._running:
+            self._eval_js(f'iskg_cleanup("{self._id}");')
+        super().destroy()
 
     def minimize(self) -> None:
         if self.window_state == self.STATE_MINIMIZED:
@@ -324,7 +328,7 @@ class MdiSubWindow(Widget):
       document.body.style.userSelect="none";
       el.classList.add("iskg-mdi-dragging");
     }};
-    document.addEventListener("mousemove",function(e){{
+    var dragMove = function(e){{
       if(dragging){{
         var nx=e.clientX-ox, ny=e.clientY-oy;
         // Containment within MDI area
@@ -338,8 +342,10 @@ class MdiSubWindow(Widget):
         el.style.top=ny+"px";
         iskg_bridge_event("{self._id}","move",nx+","+ny);
       }}
-    }});
-    document.addEventListener("mouseup",function(){{dragging=false;document.body.style.userSelect="";el.classList.remove("iskg-mdi-dragging");}});
+    }};
+    var dragEnd = function(){{dragging=false;document.body.style.userSelect="";el.classList.remove("iskg-mdi-dragging");}};
+    document.addEventListener("mousemove", dragMove);
+    document.addEventListener("mouseup", dragEnd);
   }}
 
   // --- Titlebar buttons ---
@@ -366,7 +372,7 @@ class MdiSubWindow(Widget):
       el.classList.add("iskg-mdi-resizing");
     }};
   }});
-  document.addEventListener("mousemove",function(e){{
+  var resizeMove = function(e){{
     if(!resizing) return;
     var dx=e.clientX-startX, dy=e.clientY-startY;
     var nx=startL, ny=startT, nw=startW, nh=startH;
@@ -385,8 +391,10 @@ class MdiSubWindow(Widget):
     el.style.width=nw+"px"; el.style.height=nh+"px";
     el.style.left=nx+"px"; el.style.top=ny+"px";
     iskg_bridge_event("{self._id}","resize",nw+","+nh+","+nx+","+ny);
-  }});
-  document.addEventListener("mouseup",function(){{resizing=false;document.body.style.userSelect="";el.classList.remove("iskg-mdi-resizing");}});
+  }};
+  var resizeEnd = function(){{resizing=false;document.body.style.userSelect="";el.classList.remove("iskg-mdi-resizing");}};
+  document.addEventListener("mousemove", resizeMove);
+  document.addEventListener("mouseup", resizeEnd);
 
   // --- Click to focus (bring to front) ---
   el.onmousedown=function(){{
@@ -394,6 +402,13 @@ class MdiSubWindow(Widget):
     el.style.zIndex = (parseInt(el.style.zIndex)||0)+1;
     iskg_bridge_event("{self._id}","focus","");
   }};
+  // Register cleanup for global event listeners
+  iskg_register_cleanup("{self._id}", function(){{
+    document.removeEventListener("mousemove", dragMove);
+    document.removeEventListener("mouseup", dragEnd);
+    document.removeEventListener("mousemove", resizeMove);
+    document.removeEventListener("mouseup", resizeEnd);
+  }});
 }})();'''
 
     def _handle_bridge_event(self, event_name: str, event_data: Any) -> None:
@@ -474,6 +489,13 @@ class MdiArea(Widget):
         for s in self._subs:
             s.close()
         self._sync()
+
+    def destroy(self) -> None:
+        """Destroy the MDI area and all its subwindows."""
+        for s in list(self._subs):
+            s.destroy()
+        self._subs.clear()
+        super().destroy()
 
     def tile(self) -> None:
         n = len(self._subs)
@@ -578,8 +600,7 @@ class MdiArea(Widget):
         cmd = self._config_dict.get("command")
         if event_name == "close":
             if cmd:
-                with contextlib.suppress(Exception):
-                    cmd("close", event_data)
+                _call_callback_safely(cmd, "close", event_data)
         elif event_name == "focus":
             # Find and activate the window
             for s in self._subs:
@@ -587,16 +608,14 @@ class MdiArea(Widget):
                     self._active_sub = s
                     break
             if cmd:
-                with contextlib.suppress(Exception):
-                    cmd("focus", event_data)
+                _call_callback_safely(cmd, "focus", event_data)
         elif event_name == "next_window":
             if event_data == "next":
                 self.next_window()
             elif event_data == "prev":
                 self.prev_window()
             if cmd:
-                with contextlib.suppress(Exception):
-                    cmd("next_window", event_data)
+                _call_callback_safely(cmd, "next_window", event_data)
         else:
             super()._handle_bridge_event(event_name, event_data)
 
@@ -721,23 +740,26 @@ class UndoStack:
         stack.redo()
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, deferred: bool = False) -> None:
         self._undo: list[UndoCommand] = []
         self._redo: list[UndoCommand] = []
         self._on_change: Callable[[UndoStack], None] | None = None
+        self._deferred = deferred  # When True, commands are not executed immediately
 
     def push(self, command: UndoCommand) -> None:
         if self._redo:
             self._redo.clear()
         self._undo.append(command)
-        command.redo()
+        if not self._deferred:
+            command.redo()
         self._emit()
 
     def undo(self) -> bool:
         if not self._undo:
             return False
         cmd = self._undo.pop()
-        cmd.undo()
+        if not self._deferred:
+            cmd.undo()
         self._redo.append(cmd)
         self._emit()
         return True
@@ -746,7 +768,8 @@ class UndoStack:
         if not self._redo:
             return False
         cmd = self._redo.pop()
-        cmd.redo()
+        if not self._deferred:
+            cmd.redo()
         self._undo.append(cmd)
         self._emit()
         return True
@@ -761,8 +784,7 @@ class UndoStack:
 
     def _emit(self) -> None:
         if self._on_change is not None:
-            with contextlib.suppress(Exception):
-                self._on_change(self)
+            _call_callback_safely(self._on_change, self)
 
     @property
     def can_undo(self) -> bool:
@@ -779,6 +801,25 @@ class UndoStack:
     @property
     def redo_text(self) -> str:
         return self._redo[-1].text if self._redo else ""
+
+    # Headless/testing helpers
+    def to_dict(self) -> dict:
+        """Serialize stack state for testing/debugging."""
+        return {
+            "undo": [cmd.text for cmd in self._undo],
+            "redo": [cmd.text for cmd in self._redo],
+            "can_undo": self.can_undo,
+            "can_redo": self.can_redo,
+            "deferred": self._deferred,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> UndoStack:
+        """Reconstruct stack from serialized state (for testing only)."""
+        stack = cls(deferred=data.get("deferred", False))
+        # Note: commands cannot be fully restored without their original objects
+        # This is a placeholder for future enhancement
+        return stack
 
 
 class UndoButton(Button):

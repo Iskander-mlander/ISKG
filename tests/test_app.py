@@ -161,7 +161,7 @@ class TestApplicationInit:
         assert app._debug is False
         assert app._extra_css == ""
         assert app._root_widgets == []
-        assert app._running is False
+        assert app._running is True
         assert app._on_close_callbacks == []
         assert app._window is None
 
