@@ -585,6 +585,11 @@ class Application:
         self._x = int(x)
         self._y = int(y)
 
+    def _track_window_resize(self, width: int, height: int) -> None:
+        """pywebview ``resized`` event: remember the last window size."""
+        self._width = int(width)
+        self._height = int(height)
+
     _saved_stderr: int | None = None
 
     def _check_backend(self) -> None:
@@ -742,6 +747,8 @@ class Application:
             # Keep _x/_y fresh so geometry() reports the real position
             # even after the native window object is gone.
             self._window.events.moved += self._track_window_move
+        with contextlib.suppress(Exception):
+            self._window.events.resized += self._track_window_resize
         with contextlib.suppress(Exception):
             # JS queued by inject_js() before run() (inspector, tray,
             # toasts) executes once the DOM is ready.
