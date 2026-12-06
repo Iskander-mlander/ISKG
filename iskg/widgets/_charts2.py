@@ -191,7 +191,7 @@ class BarChart(Widget):
                 svg_parts.append(
                     f'<line x1="{margin_left}" y1="{y:.1f}" '
                     f'x2="{width - margin_right}" y2="{y:.1f}" '
-                    f'stroke="#2a3a4a" stroke-width="1" opacity="0.3"/>'
+                    f'stroke="var(--chart-grid)" stroke-width="1"/>'
                 )
                 svg_parts.append(
                     f'<text x="{margin_left - 6}" y="{y + 4:.1f}" '
@@ -795,7 +795,7 @@ class GanttChart(Widget):
             val = t_min + (i / tick_count) * t_range
             svg_parts.append(
                 f'<line x1="{x:.1f}" y1="0" x2="{x:.1f}" y2="{height - margin_bottom}" '
-                f'stroke="#2a3a4a" stroke-width="1" opacity="0.3"/>'
+                f'stroke="var(--chart-grid)" stroke-width="1"/>'
             )
             svg_parts.append(
                 f'<text x="{x:.1f}" y="16" text-anchor="middle" '
@@ -821,7 +821,7 @@ class GanttChart(Widget):
             # Background track
             svg_parts.append(
                 f'<rect x="{label_width}" y="{y}" width="{chart_width}" height="{row_height - 4}" '
-                f'fill="#1a2636" rx="2"/>'
+                f'fill="var(--border)" rx="2"/>'
             )
 
             # Task bar

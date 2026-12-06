@@ -177,6 +177,7 @@ class ListBox(Widget):
             cls = "iskg-listbox-item selected" if i in selected else "iskg-listbox-item"
             item_html += f'<div class="{cls}" data-idx="{i}">{item}</div>'
         from ..base import _css_size
+
         w_css = _css_size(width)
         h_css = _css_size(height)
         size_style = ""
@@ -952,7 +953,7 @@ class TreeView(Widget):
       }}
       iskg_bridge_event("{self._id}","select",path.join("/"));
     }};
-  }};
+  }});
 }})();'''
         # Multiple selection: click selects only that node; Ctrl/Cmd+click toggles.
         return f'''(function(){{
@@ -969,7 +970,7 @@ class TreeView(Widget):
     }};
   }});
   el.querySelectorAll(".iskg-tree-node").forEach(function(node){{
-    node.onclick=function(){{
+    node.onclick=function(e){{
       var path=[];
       var cur=this;
       while(cur&&cur!=el){{
@@ -996,7 +997,7 @@ class TreeView(Widget):
       }});
       iskg_bridge_event("{self._id}","select",JSON.stringify(selected));
     }};
-  }};
+  }});
 }})();'''
 
     def _render_update_js(self) -> str:

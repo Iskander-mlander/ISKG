@@ -363,6 +363,46 @@ THEMES: dict[str, dict[str, str]] = {
 }
 
 
+def _hex_to_rgb(value: str) -> tuple[int, int, int]:
+    h = value.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def _mix(color: str, toward: str, amount: float) -> str:
+    """Blend *color* toward *toward* by *amount* (0.0 = color, 1.0 = toward).
+
+    Mixing a foreground toward the background yields a *lighter* tone on dark
+    themes and a *darker* one on light themes, so a single rule produces the
+    right contrast for every theme.
+    """
+    a = _hex_to_rgb(color)
+    b = _hex_to_rgb(toward)
+    rgb = (a[i] + (b[i] - a[i]) * amount for i in range(3))
+    return "#{:02x}{:02x}{:02x}".format(*(max(0, min(255, round(c))) for c in rgb))
+
+
+def _derive_secondary_vars() -> None:
+    """Define the derived colours that charts and secondary labels need.
+
+    ``--muted`` (axis/scale numbers) and ``--chart-grid`` (gridlines) were
+    referenced by the widgets but never defined by *any* theme, so the browser
+    failed the ``var()`` substitution and fell back to the initial value
+    (black) — invisible on every dark theme. Deriving them from ``--text`` and
+    ``--bg-primary`` keeps them in sync with the active theme: light marks on
+    dark themes (white-ish on the default ``ifaz``), dark marks on light ones.
+    """
+    for theme in THEMES.values():
+        bg = theme.get("--bg-primary", "#000000")
+        text = theme.get("--text", "#ffffff")
+        theme.setdefault("--muted", _mix(text, bg, 0.30))
+        theme.setdefault("--chart-grid", _mix(text, bg, 0.60))
+
+
+_derive_secondary_vars()
+
+
 def resolve_theme(name: str) -> dict[str, str]:
     """Return the theme dict for *name*, falling back to ``"ifaz"``."""
     return THEMES.get(name, THEMES["ifaz"])
@@ -410,6 +450,8 @@ THEME_VARS: list[str] = [
     "--text",
     "--text-dim",
     "--text-green",
+    "--muted",
+    "--chart-grid",
     "--progress-from",
     "--progress-to",
 ]

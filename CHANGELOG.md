@@ -1,5 +1,78 @@
 # Changelog
 
+## [0.4.51] — 2026-12-06
+
+### Fixed — Regresiones tras la actualización GTK/WebKit/pywebview
+
+Un solo `SyntaxError` en el bloque de inicialización abortaba **todo** el
+`<script>` de widgets, dejando sin responder a muchos a la vez. Causas
+raíz encontradas y corregidas:
+
+- **Puente `BRIDGE_JS`** (`template.py`) — `iskg_register_themes` y las ~40
+  funciones `iskg_*` se definían en un bloque que quedaba *después* de
+  `theme_init`: el `ReferenceError` mataba la inicialización y ningún
+  `onclick` se registraba (botones/checkbox/combobox dejaban de funcionar).
+  `build_html()` garantiza ahora que el bloque que **define** antecede al que
+  **usa**.
+- **`TreeView._render_js`** (`widgets/_data.py`) — los bucles `forEach`
+  se cerraban con `}};` en vez de `}});` (y la rama multi usaba `e` sin
+  parámetro): `SyntaxError` que detenía el bloque completo.
+- **ComboBox** (`widgets/_controls.py`) — el `setter` del `_render_js`
+  referenciaba `.iskg-cb-text` (clase inexistente) y lanzaba `TypeError`
+  que abortaba el `drop.onclick`.
+- **Posición del desplegable** — `fixedOrigin()` compensaba `overflow`,
+  que no crea *containing block* para `position: fixed` (desplazamiento de
+  13 px). Ahora solo compensa `transform`/`filter`/`backdrop-filter`/
+  `perspective`/`contain:paint`/`will-change`. Desvío verificado: 0 px.
+- **Breadcrumb/Pagination** (`widgets/_composites.py`) — `onclick`
+  construido con `json.dumps` metía comillas dobles dentro de un atributo
+  HTML comillado (atributo cortado). Ahora se escapa con
+  `html.escape(..., quote=True)`.
+- **ColorPicker / FontPicker / Modal** (`widgets/_extras.py`,
+  `widgets/_pickers.py`) — JS roto: corchetes en `window._iskg_*{id}`,
+  quoting de shell `'"'"'` y una cadena sin f-string que dejaba `{id}`
+  literal.
+- **Errores de página visibles** — `window.onerror` instalado al inicio de
+  `BRIDGE_JS` acumula en `window.__iskg_page_errors` y los reenvía al trace
+  como `event-in`/`js-error`; nuevo `Application.page_errors()`. Antes un
+  error de JS no llegaba a ningún sitio en pywebview GTK.
+- **`_trace_snippet`/`_decode_event_data`** (`app.py`) — payloads que no
+  son `str` (p. ej. `int`) no revientan ya `json.loads`.
+
+### Added — Charts por tema
+
+- `--muted` y `--chart-grid` **no existían en ningún tema**: los charts
+  usaban esos `var()` y caían a negro. Nuevos `_hex_to_rgb`/`_mix`/
+  `_derive_secondary_vars()` en `themes.py` derivan tonos (claros en temas
+  oscuros, oscuros en claros), con valores por defecto en
+  `themes/ifaz.css`; los charts usan las variables en vez de hex fijos.
+
+### Added — Alias históricos (API tolerante)
+
+- `Card(header=)`, `Breadcrumb(items=)` (acepta labels o `(label, path)`),
+  `Avatar(text=)`, `Slider(min=, max=)`, `SpinBox(min=, max=)` (la canónica
+  `min_value`/`max_value` gana; `lo`/`hi` no sombrean builtins),
+  `Pagination(total=, page=)`.
+- `SpinBox` acota el paso con `Math.min(v+step, to)` / `Math.max(v-step, from)`.
+
+### Tests
+
+- Nuevos: `test_script_order.py` (orden de bloques `<script>`, corre en CI
+  sin display), `test_js_syntax.py` (85 clases con `_render_js` válidos vía
+  `node --check`), `test_chart_theme.py`, `test_widget_aliases.py`,
+  `test_e2e_bridge_live.py` (puente vivo con WebKitGTK real, se salta sin
+  display).
+- Demos `test_widgets_basic/composite/charts.py` movidos a `tests/` con
+  `main()` + guard `__main__` (no abren GUI al importar) y actualizados a
+  la API canónica.
+- Eliminados 21 scripts de diagnóstico obsoletos que rompían la colección
+  de `pytest tests/`.
+- `1080 passed, 2 skipped` (+1 fallo preexistente de mocks,
+  `test_geometry_reads_live_position_while_running`). `ruff check` /
+  `ruff format` limpios.
+
+---
+
 ## [0.4.44] — 2026-12-05
 
 ### Fixed — Sixth Audit Bug Fixes (Global Listener Cleanup Completion)

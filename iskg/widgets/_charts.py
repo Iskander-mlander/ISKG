@@ -154,7 +154,7 @@ class TimeSeriesGraph(Widget):
             for y in range(pad, h - pad - 1, step):
                 parts.append(
                     f'<line x1="{pad}" y1="{y}" x2="{w - pad}" y2="{y}" '
-                    'stroke="#1a2636" stroke-width="1" opacity="0.5"/>'
+                    'stroke="var(--chart-grid)" stroke-width="1"/>'
                 )
         for name in self.series:
             vals = self._data.get(name, [])

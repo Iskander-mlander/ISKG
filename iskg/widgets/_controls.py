@@ -931,20 +931,30 @@ class ComboBox(Widget):
 
     def _render_js(self) -> str:
         editable = self._config_dict.get("editable")
+        # _item_html() pinta el texto del item como nodo de texto (con un
+        # .iskg-cb-icon opcional), nunca como .iskg-cb-text. Acceder a
+        # .innerText de un querySelector() nulo lanzaba un TypeError que
+        # abortaba drop.onclick ANTES de iskg_bridge_event: el combobox no
+        # actualizaba el valor ni emitía "change". Null-safe + sin icono.
+        item_text = (
+            "(function(){var n=item.cloneNode(true);"
+            "var ic=n.querySelector('.iskg-cb-icon');"
+            "if(ic&&ic.parentNode)ic.parentNode.removeChild(ic);"
+            "var t=n.querySelector('.iskg-cb-text');"
+            "return (t?t.innerText:n.innerText)||'';})()"
+        )
         if editable:
             refs = (
                 'var inp=document.getElementById("%(id)s-input");\n'
                 'var disp=document.getElementById("%(id)s-disp");'
             )
-            setter = "inp.value=item.querySelector('.iskg-cb-text').innerText||item.innerText;"
+            setter = f"inp.value={item_text};"
         else:
             refs = (
                 'var disp=document.getElementById("%(id)s-disp");\n'
                 'var text=document.getElementById("%(id)s-text");'
             )
-            setter = (
-                "text.innerText=item.querySelector('.iskg-cb-text').innerText||item.innerText;"
-            )
+            setter = f"text.innerText={item_text};"
         refs = refs.replace("%(id)s", self._id)
         if editable:
             editable_js = """if(inp){
@@ -992,16 +1002,29 @@ function anchorRect(){{
   return r;
 }}
 function fixedOrigin(){{
-  /* Un ancestro con transform/filter/contain:paint convierte position:fixed
-     en relativo a ese ancestro: compensamos su origen. */
+  /* Solo lo que REALMENTE establece el containing block de position:fixed:
+     transform, filter, backdrop-filter, perspective, contain (paint/layout/
+     content/strict) y will-change de esas propiedades.
+     overflow, opacity e isolation NO lo hacen: producen clipping o un
+     stacking context, no un containing block. Compensarlos desplazaba el
+     drop hacia arriba y a la izquierda — p. ej. un ComboBox dentro de un
+     .iskg-frame (overflow:auto por defecto) salía 13px desplazado. */
   var e=wrap.parentElement;
   while(e&&e!==document.documentElement){{
     var s=getComputedStyle(e);
-    var t=s.transform, f=s.filter, bf=s.backdropFilter, p=s.perspective, c=s.contain||"", w=s.willChange||"", op=s.opacity, iso=s.isolation, ov=s.overflow;
+    var t=s.transform, f=s.filter, bf=s.backdropFilter, p=s.perspective;
+    var c=" "+(s.contain||"")+" ", w=s.willChange||"";
+    var hasContain=c.indexOf(" paint")>=0||c.indexOf(" layout")>=0||
+                   c.indexOf(" content")>=0||c.indexOf(" strict")>=0;
+    var hasWill=false;
+    var wt=w.split(" ");
+    for(var k=0;k<wt.length;k++){{
+      var q=wt[k];
+      if(q==="transform"||q==="filter"||q==="perspective"||
+         q==="backdrop-filter"||q==="contain"){{hasWill=true;break;}}
+    }}
     if((t&&t!=="none")||(f&&f!=="none")||(bf&&bf!=="none")||(p&&p!=="none")||
-       c.indexOf("paint")>=0||w.indexOf("transform")>=0||
-       (op<1&&s.zIndex!=="auto")||iso==="isolate"||
-       (ov!=="visible"&&ov!=="clip"&&e!==document.body)){{
+       hasContain||hasWill){{
       var er=e.getBoundingClientRect();
       return {{x:er.left,y:er.top}};
     }}
@@ -1123,17 +1146,25 @@ class Slider(Widget):
         from_: float = 0,
         to: float = 100,
         orient: str = "horizontal",
+        min: float | None = None,
+        max: float | None = None,
         **kwargs: Any,
     ) -> None:
         if command:
             kwargs["command"] = command
         super().__init__(parent, **kwargs)
+        # ``min``/``max`` son alias de ``min_value``/``max_value``: son los
+        # nombres Tk y los que usaban los demos antiguos. Se copian ya a
+        # nombres locales para no sombrear los builtins en el resto del
+        # cuerpo de este __init__.
+        lo = min_value if min_value is not None else min
+        hi = max_value if max_value is not None else max
         self._config_dict["from"] = from_
         self._config_dict["to"] = to
-        if min_value is not None:
-            self._config_dict["from"] = min_value
-        if max_value is not None:
-            self._config_dict["to"] = max_value
+        if lo is not None:
+            self._config_dict["from"] = lo
+        if hi is not None:
+            self._config_dict["to"] = hi
         self._config_dict["value"] = self._variable.get() if self._variable is not None else value
         self._config_dict["orient"] = orient
 
@@ -1306,17 +1337,22 @@ class SpinBox(Widget):
         command: Callable | None = None,
         from_: int = 0,
         to: int = 100,
+        min: int | None = None,
+        max: int | None = None,
         **kwargs: Any,
     ) -> None:
         if command:
             kwargs["command"] = command
         super().__init__(parent, **kwargs)
+        # ``min``/``max``: alias de ``min_value``/``max_value`` (ver Slider).
+        lo = min_value if min_value is not None else min
+        hi = max_value if max_value is not None else max
         self._config_dict["from"] = from_
         self._config_dict["to"] = to
-        if min_value is not None:
-            self._config_dict["from"] = min_value
-        if max_value is not None:
-            self._config_dict["to"] = max_value
+        if lo is not None:
+            self._config_dict["from"] = lo
+        if hi is not None:
+            self._config_dict["to"] = hi
         self._config_dict["step"] = step
         self._config_dict["value"] = self._variable.get() if self._variable is not None else value
 
@@ -1399,12 +1435,12 @@ class SpinBox(Widget):
         return f'''document.getElementById("{self._id}-up").onclick=function(){{
   var inp=document.getElementById("{self._id}");
   var v=parseInt(inp.value)||0;
-  if(v<{self._config_dict["to"]}){{v+={step};inp.value=v;iskg_bridge_event("{self._id}","change",v.toString());}}
+  if(v<{self._config_dict["to"]}){{v=Math.min(v+{step},{self._config_dict["to"]});inp.value=v;iskg_bridge_event("{self._id}","change",v.toString());}}
 }};
 document.getElementById("{self._id}-dn").onclick=function(){{
   var inp=document.getElementById("{self._id}");
   var v=parseInt(inp.value)||0;
-  if(v>{self._config_dict["from"]}){{v-={step};inp.value=v;iskg_bridge_event("{self._id}","change",v.toString());}}
+  if(v>{self._config_dict["from"]}){{v=Math.max(v-{step},{self._config_dict["from"]});inp.value=v;iskg_bridge_event("{self._id}","change",v.toString());}}
 }};'''
 
     def _var_updated(self, var: Any) -> None:

@@ -664,6 +664,7 @@ class Spacer(Widget):
         h = self._config_dict.get("height", 0)
         exp = self._config_dict.get("expand", False)
         from ..base import _css_size
+
         w_s = (f"width:{_css_size(w)};" if _css_size(w) else "") if w else ""
         h_s = (f"height:{_css_size(h)};" if _css_size(h) else "") if h else ""
         e_s = "flex:1;min-height:0;min-width:0;" if exp else ""

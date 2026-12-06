@@ -7,6 +7,7 @@ theme-aware, and emit bridge events for user interaction.
 
 from __future__ import annotations
 
+import html
 import json
 from typing import Any
 
@@ -29,7 +30,8 @@ class Card(Widget):
 
     Config options: ``text`` (header title), ``variant`` (``"default"``,
     ``"success"``, ``"warn"``, ``"error"``, ``"info"``), ``elevated`` (bool:
-    drop shadow), ``padding`` (int), ``border`` (bool).
+    drop shadow), ``padding`` (int), ``border`` (bool). ``header`` is an
+    alias of ``text``.
 
     Children are added with :meth:`Widget.add` and rendered inside the card
     body.
@@ -43,9 +45,15 @@ class Card(Widget):
         elevated: bool = False,
         padding: int = CARD_PADDING,
         border: bool = True,
+        header: str | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(parent, **kwargs)
+        # ``header`` es el alias histórico del título: la docstring de la
+        # clase lo llama "header", pero la propiedad se llama ``text``.
+        # Solo se usa si no se pasó ``text`` (la forma canónica gana).
+        if header is not None and not text:
+            text = header
         self._config_dict["text"] = text
         if variant not in ("default", "success", "warn", "error", "info"):
             variant = "default"
@@ -334,10 +342,15 @@ class Breadcrumb(Widget):
     """A breadcrumb navigation trail.
 
     Config options: ``separator`` (str, default ``"›"``), ``clickable``
-    (bool: crumbs emit ``navigate`` events).
+    (bool: crumbs emit ``navigate`` events), ``items`` (list of labels or
+    ``(label, path)`` pairs).
 
-    Crumbs are added with :meth:`add_crumb(label, path)`. The last crumb is
-    rendered as the current location (not clickable by default).
+    Crumbs are added with :meth:`add_crumb(label, path)` or, in bulk, with
+    the ``items`` constructor argument: a list of labels (``"Home"``) or of
+    ``(label, path)`` pairs. The last crumb is rendered as the current
+    location (not clickable by default).
+
+    Emits a ``navigate`` bridge event with the path of the crumb clicked.
     """
 
     _ARIA_ROLE = "navigation"
@@ -347,12 +360,22 @@ class Breadcrumb(Widget):
         parent: Widget | None = None,
         separator: str = "›",
         clickable: bool = True,
+        items: list[Any] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(parent, **kwargs)
         self._crumbs: list[dict] = []
         self._config_dict["separator"] = separator
         self._config_dict["clickable"] = bool(clickable)
+        if items:
+            for crumb in items:
+                if isinstance(crumb, str):
+                    self._crumbs.append({"label": crumb, "path": ""})
+                else:
+                    seq = list(crumb)
+                    label = str(seq[0]) if seq else ""
+                    path = str(seq[1]) if len(seq) > 1 and seq[1] is not None else ""
+                    self._crumbs.append({"label": label, "path": path})
 
     def add_crumb(self, label: str, path: str = "") -> None:
         """Append a crumb. ``path`` is emitted on ``navigate`` events."""
@@ -406,11 +429,21 @@ class Breadcrumb(Widget):
             path = crumb["path"]
             is_last = i == len(self._crumbs) - 1
             if clickable and path and not is_last:
+                # Los atributos van entre comillas dobles: el payload de la
+                # llamada JS (json.dumps genera ") debe escaparse como
+                # &quot;, o el atributo se corta a la primera comilla y el
+                # onclick resultante es JS inválido (el clic no hace nada).
+                # Lo mismo vale para data-path.
+                onclick = html.escape(
+                    "event.preventDefault();"
+                    f"iskg_bridge_event({json.dumps(wid)},'navigate',{json.dumps(path)});",
+                    quote=True,
+                )
                 item_html = (
                     f'<a class="iskg-breadcrumb-item" href="#" '
-                    f'data-path="{json.dumps(path)}" '
-                    f"onclick=\"event.preventDefault();iskg_bridge_event({json.dumps(wid)},'navigate',{json.dumps(path)});\">"
-                    f"{label}</a>"
+                    f'data-path="{html.escape(path, quote=True)}" '
+                    f'onclick="{onclick}">'
+                    f"{html.escape(label)}</a>"
                 )
             else:
                 item_html = f'<span class="iskg-breadcrumb-item current">{label}</span>'
@@ -427,7 +460,8 @@ class Pagination(Widget):
 
     Config options: ``total_pages`` (int), ``current_page`` (int, 1-based),
     ``show_edges`` (bool: show first/last buttons), ``max_visible`` (int:
-    max page buttons shown around current).
+    max page buttons shown around current). ``total`` and ``page`` are
+    aliases of ``total_pages`` and ``current_page``.
 
     Emits a ``pagechange`` bridge event with the new 1-based page number.
     """
@@ -437,13 +471,22 @@ class Pagination(Widget):
     def __init__(
         self,
         parent: Widget | None = None,
-        total_pages: int = 1,
-        current_page: int = 1,
+        total_pages: int | None = None,
+        current_page: int | None = None,
         show_edges: bool = True,
         max_visible: int = 5,
+        total: int | None = None,
+        page: int | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(parent, **kwargs)
+        # ``total``/``page``: alias históricos de ``total_pages``/
+        # ``current_page`` (los demos antiguos usaban esos nombres). Solo se
+        # aplican si no llegó la forma canónica.
+        if total_pages is None:
+            total_pages = 1 if total is None else total
+        if current_page is None:
+            current_page = 1 if page is None else page
         self._config_dict["total_pages"] = max(1, int(total_pages))
         cur = max(1, min(max(1, int(total_pages)), int(current_page)))
         self._config_dict["current_page"] = cur
@@ -548,11 +591,17 @@ class Pagination(Widget):
         disabled_prev = cur <= 1
         disabled_next = cur >= total
 
-        def btn(label: str, page: int, disabled: bool) -> str:
+        def btn(label: str, page: int, disabled: bool, active: bool = False) -> str:
             d = " disabled" if disabled else ""
+            a = " active" if active else ""
+            onclick = html.escape(
+                "event.preventDefault();"
+                f"iskg_bridge_event({json.dumps(wid)},'pagechange',{page});",
+                quote=True,
+            )
             return (
-                f'<button class="iskg-pagination-btn{d}" data-page="{page}" '
-                f"onclick=\"event.preventDefault();iskg_bridge_event({json.dumps(wid)},'pagechange',{page});\">"
+                f'<button class="iskg-pagination-btn{a}{d}" data-page="{page}" '
+                f'onclick="{onclick}">'
                 f"{label}</button>"
             )
 
@@ -561,11 +610,7 @@ class Pagination(Widget):
             parts.append(btn("«", 1, disabled_prev or cur == 1))
         parts.append(btn("‹", cur - 1 if cur > 1 else 1, disabled_prev))
         for p in self._visible_pages():
-            active = " active" if p == cur else ""
-            parts.append(
-                f'<button class="iskg-pagination-btn{active}" data-page="{p}" '
-                f"onclick=\"event.preventDefault();iskg_bridge_event({json.dumps(wid)},'pagechange',{p});\">{p}</button>"
-            )
+            parts.append(btn(str(p), p, False, active=p == cur))
         parts.append(btn("›", cur + 1 if cur < total else total, disabled_next))
         if show_edges and total > 1:
             parts.append(btn("»", total, disabled_next or cur == total))

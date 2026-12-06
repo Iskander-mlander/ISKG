@@ -17,6 +17,17 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.51
+
+**Regresiones tras la actualización GTK/WebKit/pywebview** — un solo `SyntaxError` en el bloque de inicialización abortaba *todo* el `<script>` de widgets:
+- **Bridge**: `iskg_register_themes` + ~40 helpers `iskg_*` se definían después de usarlos (`ReferenceError` → ningún `onclick` se registraba)
+- **JS roto corregido en 6 widgets**: TreeView (cierres `forEach`), ComboBox (setter con clase inexistente), Breadcrumb/Pagination (comillas en atributos HTML), ColorPicker, FontPicker, Modal
+- **ComboBox**: desplegable desplazado 13 px (`fixedOrigin` compensaba `overflow`)
+- **Charts por tema**: `--muted`/`--chart-grid` derivados por tema (antes caían a negro)
+- **`app.page_errors()`**: errores JS de la página visibles desde Python
+- **Alias históricos**: `Card(header=)`, `Breadcrumb(items=)`, `Avatar(text=)`, `Slider(min=,max=)`, `SpinBox(min=,max=)`, `Pagination(total=,page=)`
+- **Tests**: +5 suites nuevas (`test_script_order`, `test_js_syntax`, `test_chart_theme`, `test_widget_aliases`, `test_e2e_bridge_live`); 1080 pasan
+
 ## What's new in 0.4.43
 
 **Quinta ronda de bug fixes** (auditoría exhaustiva - global listeners):

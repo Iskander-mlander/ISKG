@@ -113,7 +113,7 @@ class FontPicker(Widget):
   var prev=el.querySelector(".iskg-fp-preview");
   sel.onchange=function(){{
     var f=sel.value;
-    prev.style.fontFamily="'"'"'+f+'"'"'+',sans-serif';
+    prev.style.fontFamily="'"+f+"',sans-serif";
     iskg_bridge_event("{self._id}","change",f);
   }};
 }})();'''
@@ -518,11 +518,16 @@ class Avatar(Widget):
         self,
         parent: Widget | None = None,
         src: str = "",
-        initials: str = "?",
+        initials: str | None = None,
         size: int = 32,
+        text: str | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(parent, **kwargs)
+        # ``text`` es el alias histórico de ``initials`` (los demos antiguos
+        # escribían Avatar(text="AB")). La forma canónica gana si llega.
+        if initials is None:
+            initials = "?" if text is None else str(text)
         self._config_dict["src"] = src
         self._config_dict["initials"] = initials
         self._config_dict["size"] = size

@@ -17,6 +17,12 @@
   --text: #c8d6e5;
   --text-dim: #4a5a6a;
   --text-green: #7ec850;
+  /* Marcas de gráficas: números de escala y líneas de rejilla.
+     Deben derivarse del tema (iskg.themes._derive_secondary_vars); aquí van
+     los valores del tema por defecto para que el primer pintado no los deje
+     en negro. */
+  --muted: #8e99a5;
+  --chart-grid: #545c65;
   --glow-green: 0 0 6px rgba(74, 222, 128, 0.25);
   --glow-amber: 0 0 6px rgba(245, 158, 11, 0.25);
   --glow-red: 0 0 6px rgba(239, 68, 68, 0.25);

@@ -47,13 +47,38 @@ _trace_lock = threading.Lock()
 _trace_stderr: bool = False
 
 
-def _trace_snippet(text: str | None, limit: int = 400) -> str | None:
-    """Truncate a payload for the trace buffer (keeps full byte count)."""
+def _trace_snippet(text: Any, limit: int = 400) -> str | None:
+    """Truncate a payload for the trace buffer (keeps full byte count).
+
+    Accepts any JSON scalar: pywebview delivers the already-parsed
+    ``params`` array, so a payload sent from JS as a number arrives as an
+    ``int`` and ``len()`` used to raise ``TypeError``.
+    """
     if text is None:
         return None
+    if not isinstance(text, str):
+        text = str(text)
     if len(text) <= limit:
         return text
     return f"{text[:limit]}…({len(text)} bytes)"
+
+
+def _decode_event_data(payload: Any) -> Any:
+    """Decode a JS event payload handed over by pywebview.
+
+    The usual case is a JSON *string* (``'{"x":1}'``) that must be parsed,
+    but JS may also send a raw scalar (``5``, ``true``) which arrives already
+    parsed as ``int``/``bool``. Calling ``json.loads`` on those raised
+    ``TypeError`` and the widget handler never ran.
+    """
+    if payload is None or payload == "":
+        return None
+    if not isinstance(payload, str):
+        return payload
+    try:
+        return json.loads(payload)
+    except json.JSONDecodeError:
+        return payload
 
 
 def _trace_record(kind: str, **fields: Any) -> None:
@@ -104,7 +129,7 @@ class _JSAPI:
         self,
         widget_id: str,
         event_name: str,
-        event_data_json: str | None,
+        event_data_json: Any,
     ) -> None:
         _trace_record(
             "event-in",
@@ -117,11 +142,7 @@ class _JSAPI:
             if handler is None:
                 _trace_record("event-unhandled", widget=widget_id, event=event_name)
                 return
-            try:
-                data: Any = json.loads(event_data_json) if event_data_json else None
-            except json.JSONDecodeError:
-                data = event_data_json
-            handler(event_name, data)
+            handler(event_name, _decode_event_data(event_data_json))
             return
         key = (widget_id, event_name)
         now = time.time()
@@ -142,11 +163,7 @@ class _JSAPI:
             self._last_event[key] = (now, event_data_json)
         handler = _HANDLERS.get(widget_id)
         if handler:
-            try:
-                data = json.loads(event_data_json) if event_data_json else None
-            except json.JSONDecodeError:
-                data = event_data_json
-            handler(event_name, data)
+            handler(event_name, _decode_event_data(event_data_json))
         else:
             _trace_record("event-unhandled", widget=widget_id, event=event_name)
 
@@ -1018,6 +1035,11 @@ class Application:
           widget id (classic "my click does nothing" cause).
         * ``"js-error"`` — ``evaluate_js`` raised (``error``).
 
+        Page-level errors (a ``SyntaxError`` in a widget's init script, a
+        runtime ``TypeError``…) arrive as ``event-in`` entries whose
+        ``event`` is ``"js-error"``; :meth:`page_errors` returns them as a
+        list.
+
         The buffer holds the last 500 entries and is always recording.
 
         Args:
@@ -1040,6 +1062,32 @@ class Application:
         """Empty the bridge trace ring buffer."""
         with _trace_lock:
             _trace.clear()
+
+    def page_errors(self) -> list[dict[str, Any]]:
+        """JavaScript errors raised inside the page.
+
+        ``BRIDGE_JS`` installs a ``window.onerror`` hook that appends every
+        page error to ``window.__iskg_page_errors`` and forwards it to the
+        bridge as an ``event-in``/``js-error`` trace entry. A single
+        ``SyntaxError`` in one widget's init script aborts the whole
+        ``<script>`` block — every widget defined after it silently stops
+        working — so these errors are the first thing to check when
+        "nothing responds".
+
+        Returns the parsed list (empty when the page is clean)::
+
+            app.page_errors()
+            [{'msg': "Uncaught SyntaxError: ...", 'line': 203, 'col': 3}]
+        """
+        raw = self._js_eval("(window.__iskg_page_errors || [])")
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError:
+                return []
+        if not isinstance(raw, list):
+            return []
+        return [e for e in raw if isinstance(e, dict)]
 
     # ── Debug: widget tree ───────────────────────────────────────────
 

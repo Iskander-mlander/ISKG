@@ -7,16 +7,99 @@ from typing import Any
 from .fonts import font_css
 
 BRIDGE_JS = """
-// ISKG Client Bridge for pywebview
 (function() {
+    window._iskg_pending = [];
+    window._iskg_bridge_ready = false;
+
+    function _iskg_send_raw(funcName, params, id) {
+        try {
+            if (
+                window.webkit &&
+                window.webkit.messageHandlers &&
+                window.webkit.messageHandlers.jsBridge
+            ) {
+                window.webkit.messageHandlers.jsBridge.postMessage(
+                    JSON.stringify({ funcName: funcName, params: params, id: id })
+                );
+                return true;
+            }
+        } catch (e) {
+            console.warn('[ISKG:bridge]', e.message);
+        }
+        return false;
+    }
+
+    function _iskg_flush() {
+        var q = window._iskg_pending;
+        for (var i = 0; i < q.length; i++) {
+            var ev = q[i];
+            _iskg_send_raw(ev.funcName, ev.params, ev.id);
+        }
+        q.length = 0;
+    }
+
+    function _iskg_poll_bridge() {
+        if (!_iskg_bridge_ready) {
+            // El bridge nativo está listo cuando window.webkit.messageHandlers.jsBridge
+            // existe. No necesitamos enviar un probe: jsBridge está registrado por
+            // pywebview tras crear el WebView, así que su mera presencia basta.
+            if (
+                window.webkit &&
+                window.webkit.messageHandlers &&
+                window.webkit.messageHandlers.jsBridge
+            ) {
+                _iskg_bridge_ready = true;
+                _iskg_flush();
+            } else {
+                setTimeout(_iskg_poll_bridge, 100);
+            }
+        }
+    }
+    _iskg_poll_bridge();
+
+    // Capturador de errores de la página. Un SyntaxError en el bloque de
+    // inicialización de UN solo widget aborta el bloque entero y deja de
+    // funcionar todo lo que venga después, sin que el trace de Python diga
+    // nada: aquí se guardan y se reenvían al bridge como evento "js-error".
+    // Se instala al principio de BRIDGE_JS (primer bloque de scripts del
+    // documento; sin la etiqueta literal para no romper el parseo del HTML)
+    // para cubrir también los bloques que se añadan más abajo.
+    window.__iskg_page_errors = [];
+    var _iskg_prev_onerror = window.onerror;
+    window.onerror = function (msg, src, line, col, err) {
+        var entry = {
+            msg: String(msg),
+            src: String(src || ''),
+            line: line || 0,
+            col: col || 0,
+            stack: err && err.stack ? String(err.stack).slice(0, 500) : ''
+        };
+        try {
+            window.__iskg_page_errors.push(entry);
+            if (window.iskg_bridge_event) {
+                window.iskg_bridge_event(
+                    '__iskg_global__',
+                    'js-error',
+                    JSON.stringify(entry)
+                );
+            }
+        } catch (e) {
+            /* el puente aún no existe: queda en __iskg_page_errors */
+        }
+        if (_iskg_prev_onerror) return _iskg_prev_onerror.apply(this, arguments);
+        return false;
+    };
+
     window.iskg_bridge_event = function(widgetId, eventName, eventData) {
         try {
-            if (typeof pywebview === 'undefined' || !pywebview.api || !pywebview.api.on_event) {
-                console.log('[ISKG:bridge] pywebview not ready', widgetId, eventName, eventData);
-                return;
+            var id = (Math.random() + '').substring(2);
+            var params = [widgetId, eventName, eventData || ''];
+            if (_iskg_bridge_ready) {
+                _iskg_send_raw('on_event', params, id);
+            } else {
+                window._iskg_pending.push({ funcName: 'on_event', params: params, id: id });
             }
-            pywebview.api.on_event(widgetId, eventName, JSON.stringify(eventData || ''));
-        } catch(e) {
+        } catch (e) {
             console.warn('[ISKG:bridge]', e.message);
         }
     };
@@ -335,7 +418,6 @@ BRIDGE_JS = """
         }
         window._iskg_bp.listeners = [];
     };
-
     // Store global event handlers for cleanup
     window._iskg_global_handlers = {
         mousedown_ctx: null,
@@ -532,8 +614,7 @@ BRIDGE_JS = """
         if (e.key !== 'Tab') return;
         if (e.target && e.target.isContentEditable) return;
         e.preventDefault();
-        if (typeof pywebview === 'undefined' || !pywebview.api || !pywebview.api.on_event) return;
-        pywebview.api.on_event('__iskg_focus__', e.shiftKey ? 'tabprev' : 'tabnext', JSON.stringify(''));
+        iskg_bridge_event('__iskg_focus__', e.shiftKey ? 'tabprev' : 'tabnext', JSON.stringify(''));
     };
     document.addEventListener('keydown', window._iskg_global_handlers.keydown_tab);
 
@@ -568,15 +649,12 @@ BRIDGE_JS = """
         var r = el.getBoundingClientRect();
         var data = JSON.stringify({
             source: src,
-        var r = el.getBoundingClientRect();
-        var data = JSON.stringify({
-            source: src,
             x: Math.round(e.clientX - r.left),
             y: Math.round(e.clientY - r.top),
             target: el.id,
         });
         iskg_bridge_event(el.id, 'drop', data);
-    });
+    };
 
     // Global (window-wide) key bindings, e.g. <Control-s>. Listens on
     // document so they fire regardless of which widget has focus.
@@ -603,27 +681,6 @@ BRIDGE_JS = """
                 }
             };
             document.addEventListener('keydown', window._iskg_global_handlers.keydown_global_keys);
-        }
-    };
-                    return;
-                }
-            });
-            document.addEventListener('keyup', function(e) {
-                for (var i = 0; i < window._iskg_global_keys.length; i++) {
-                    var ent = window._iskg_global_keys[i];
-                    if (ent.t !== 'keyrelease') continue;
-                    if (ent.k && e.key !== ent.k && e.code !== ent.k &&
-                        e.key.toLowerCase() !== String(ent.k).toLowerCase()) continue;
-                    if (ent.m) {
-                        if (ent.m.ctrl && !e.ctrlKey) continue;
-                        if (ent.m.alt && !e.altKey) continue;
-                        if (ent.m.shift && !e.shiftKey) continue;
-                    }
-                    var data = JSON.stringify({key:e.key,code:e.code,ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey});
-                    iskg_bridge_event('__iskg_global__', 'global', data);
-                    return;
-                }
-            });
         }
         return true;
     };
@@ -712,6 +769,12 @@ body {{ margin:0; padding:0; overflow:auto; width:100vw; height:100vh;
 <body>
 <div id="iskg-root">{rendered_html}</div>
 <script>
+// ISKG bridge + theme/widget API. Must run BEFORE theme_init: it defines
+// iskg_register_themes/iskg_set_theme and every iskg_* helper the widget
+// scripts below call. Readiness of window.webkit.messageHandlers.jsBridge
+// is handled inside BRIDGE_JS itself (_iskg_poll_bridge queues outbound
+// events until the native handler appears), so this block can run
+// synchronously at parse time without losing events.
 {BRIDGE_JS}
 </script>
 <script>

@@ -147,7 +147,9 @@ class ColorPicker(Widget):
     var c=sw.style.background;
     iskg_bridge_event(id,"click",c);
   }});
-  window._iskg_colorpicker_{{id}}=set;
+  /* Notación de corchetes: "_iskg_colorpicker_"+id es una expresión, no un
+     identificador, y {{id}} habría dejado llaves literales en el JS. */
+  window["_iskg_colorpicker_"+id]=set;
 }})();'''
 
     def _render_update_js(self) -> str:
@@ -255,8 +257,11 @@ class Modal(Widget):
 </div>'''
 
     def _render_js(self) -> str:
+        # Cadena PLANA a propósito: el cuerpo JS está lleno de llaves, así
+        # que no puede ser una f-string sin escaparlas todas. Los huecos se
+        # sustituyen al final con .replace().
         js = """(function(){
-  var id="{self._id}";
+  var id="__WID__";
   var close=document.getElementById(id+"-close");
   var back=document.getElementById(id+"-backdrop");
   var frame=document.getElementById(id).querySelector(".iskg-modal-frame");
@@ -297,10 +302,10 @@ class Modal(Widget):
   }
   if(close)close.onclick=hide;
   if(back)back.onclick=hide;
-  window._iskg_modal_hide_{id}=hide;
-  window._iskg_modal_show_{id}=show;
-}})();"""
-        return f"""{js}"""
+  window["_iskg_modal_hide_"+id]=hide;
+  window["_iskg_modal_show_"+id]=show;
+})();"""
+        return js.replace("__WID__", self._id)
 
     def _render_update_js(self) -> str:
         visible = self._config_dict.get("visible", False)
