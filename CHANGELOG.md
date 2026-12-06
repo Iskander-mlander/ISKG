@@ -71,10 +71,16 @@ raíz encontradas y corregidas:
 - Demos `test_widgets_containers/datagrids/editors/interactions/pickers.py`
   movidos de la raíz a `tests/` (el de containers, como
   `test_widgets_containers_demo.py` por colisión con los tests unitarios
-  homónimos) con `main()` + guard `__main__`. La raíz solo queda con
-  `demo_interactive.py`/`demo_visual.py`.
+  homónimos) con `main()` + guard `__main__`.
+- **Raíz del repo limpia**: eliminados `demo_visual.py` (roto — no tenía
+  `app.run()`, no abría ventana, sin guard `__main__` y 5 errores de ruff)
+  y `demo_interactive.py` (funcionaba pero era redundante con
+  `examples/widget_demo.py` + la suite, y `test_examples_render.py` los
+  skipeaba por no exponer `build_app()`). Quedan documentados para
+  recrearlos en **`examples/DEMOS.md`**.
 - `1091 passed, 0 failed, 2 skipped` — **primera suite completamente
-  verde**. `ruff check` / `ruff format` limpios.
+  verde**. `ruff check` / `ruff format` limpios en `iskg/` y `tests/`
+  (los comandos oficiales); `ruff check examples/` también limpio.
 
 ---
 
