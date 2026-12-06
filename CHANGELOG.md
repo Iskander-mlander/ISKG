@@ -67,7 +67,12 @@ raíz encontradas y corregidas:
   la API canónica.
 - Eliminados 21 scripts de diagnóstico obsoletos que rompían la colección
   de `pytest tests/`.
-- `1080 passed, 2 skipped` (+1 fallo preexistente de mocks,
+- Demos `test_widgets_containers/datagrids/editors/interactions/pickers.py`
+  movidos de la raíz a `tests/` (el de containers, como
+  `test_widgets_containers_demo.py` por colisión con los tests unitarios
+  homónimos) con `main()` + guard `__main__`. La raíz solo queda con
+  `demo_interactive.py`/`demo_visual.py`.
+- `1090 passed, 2 skipped` (+1 fallo preexistente de mocks,
   `test_geometry_reads_live_position_while_running`). `ruff check` /
   `ruff format` limpios.
 
