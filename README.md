@@ -26,7 +26,7 @@ No browser, no HTTP server — just a Python process and a lightweight WebView.
 - **Charts por tema**: `--muted`/`--chart-grid` derivados por tema (antes caían a negro)
 - **`app.page_errors()`**: errores JS de la página visibles desde Python
 - **Alias históricos**: `Card(header=)`, `Breadcrumb(items=)`, `Avatar(text=)`, `Slider(min=,max=)`, `SpinBox(min=,max=)`, `Pagination(total=,page=)`
-- **Tests**: +5 suites nuevas (`test_script_order`, `test_js_syntax`, `test_chart_theme`, `test_widget_aliases`, `test_e2e_bridge_live`); 1090 pasan
+- **Tests**: +5 suites nuevas (`test_script_order`, `test_js_syntax`, `test_chart_theme`, `test_widget_aliases`, `test_e2e_bridge_live`); 1091 pasan (0 fail)
 
 ## What's new in 0.4.43
 

@@ -72,9 +72,8 @@ raíz encontradas y corregidas:
   `test_widgets_containers_demo.py` por colisión con los tests unitarios
   homónimos) con `main()` + guard `__main__`. La raíz solo queda con
   `demo_interactive.py`/`demo_visual.py`.
-- `1090 passed, 2 skipped` (+1 fallo preexistente de mocks,
-  `test_geometry_reads_live_position_while_running`). `ruff check` /
-  `ruff format` limpios.
+- `1091 passed, 0 failed, 2 skipped` — **primera suite completamente
+  verde**. `ruff check` / `ruff format` limpios.
 
 ---
 
