@@ -60,8 +60,9 @@ raíz encontradas y corregidas:
 - Nuevos: `test_script_order.py` (orden de bloques `<script>`, corre en CI
   sin display), `test_js_syntax.py` (85 clases con `_render_js` válidos vía
   `node --check`), `test_chart_theme.py`, `test_widget_aliases.py`,
-  `test_e2e_bridge_live.py` (puente vivo con WebKitGTK real, se salta sin
-  display).
+  `test_e2e_bridge_live.py` (puente vivo con WebKitGTK real; se salta si no
+  hay display **o** no hay `gi`/GTK3+WebKit2GTK — en CI hay `xvfb` pero el
+  Python de `setup-python` no ve `gi`, antes reventaba con `RuntimeError`).
 - Demos `test_widgets_basic/composite/charts.py` movidos a `tests/` con
   `main()` + guard `__main__` (no abren GUI al importar) y actualizados a
   la API canónica.

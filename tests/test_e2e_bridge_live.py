@@ -6,7 +6,8 @@ funciones ``iskg_*``) se movió al final del ``<body>``, de modo que
 ``theme_init`` lanzaba un ``ReferenceError`` que abortaba el bloque de
 inicialización de widgets y ningún ``onclick`` llegaba a registrarse.
 
-Se salta si no hay display (CI sin X11/Wayland).
+Se salta si no hay display o no hay ``gi``/GTK3+WebKit2GTK disponibles (CI
+tiene ``xvfb`` pero el Python de ``setup-python`` no ve ``gi`` del sistema).
 
     python -m pytest tests/test_e2e_bridge_live.py -v
 """
@@ -20,9 +21,26 @@ import pytest
 
 from iskg import Application, Button, CheckBox, ComboBox, Entry, Frame, Label, Text
 
+
+def _gtk_backend_available() -> bool:
+    """True si ``gi`` + GTK3/WebKit2GTK se pueden importar en este proceso."""
+    try:
+        import gi
+
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("WebKit2", "4.1")
+        from gi.repository import Gtk, WebKit2  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+_HAS_DISPLAY = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+_HAS_GTK = _gtk_backend_available()
+
 pytestmark = pytest.mark.skipif(
-    not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"),
-    reason="requiere display para abrir una ventana WebKitGTK",
+    not (_HAS_DISPLAY and _HAS_GTK),
+    reason="requiere display y GTK3+WebKit2GTK para abrir una ventana WebKitGTK",
 )
 
 
