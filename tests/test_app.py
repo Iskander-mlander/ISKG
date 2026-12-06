@@ -1048,10 +1048,14 @@ class TestWindowFlags:
         app._window = MagicMock()
         app._window.x = 55
         app._window.y = 66
+        # geometry() refresca también el tamaño desde la ventana viva
+        # (commit 6e6e337): sin esto el MagicMock devuelve mocks auto-creados.
+        app._window.width = 1024
+        app._window.height = 768
         app._running = True
         x, y, w, h = app.geometry()
         assert (x, y) == (55, 66)
-        assert (w, h) == (800, 600)
+        assert (w, h) == (1024, 768)
 
     def test_geometry_keeps_stored_position_when_not_running(self):
         app = Application(x=10, y=20)
