@@ -96,7 +96,16 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
-      - run: pytest
+      - name: pytest
+        shell: bash
+        run: |
+          status=0
+          pytest --tb=short -q 2>&1 | tee pytest_out.txt || status=1
+          # Surface every failing test as an annotation: the run page shows
+          # annotations without auth, while the job logs need a GitHub
+          # session (and the API is rate-limited on shared IPs).
+          grep -E '^(FAILED|ERROR) ' pytest_out.txt | sed 's/^/::error::/' || true
+          exit $status
 
   test-mac:
     runs-on: ${{ matrix.os }}
