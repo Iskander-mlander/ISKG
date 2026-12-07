@@ -427,6 +427,12 @@ class Application:
         Unlike ``Widget.bind``, these shortcuts fire regardless of which
         widget has focus. Uses the same tkinter-style syntax:
         ``"<Control-s>"``, ``"<Alt-F4>"``, ``"<KeyRelease-a>"``, etc.
+        ``<KeyPress-*>`` bindings fire on ``keydown``, ``<KeyRelease-*>``
+        ones on ``keyup``; key names are matched with the tkinter → DOM
+        alias table (``Return``/``Esc``/``space``/``Prior``...).
+        Shortcuts that use Ctrl/Alt also call ``preventDefault()`` so the
+        host webview does not run its own action for the same combination.
+        Binding the same shortcut twice replaces the previous callback.
 
         The callback receives a dict with ``key``, ``code``, ``ctrl``,
         ``alt``, ``shift``. May be used as a decorator::
@@ -453,11 +459,24 @@ class Application:
             )
         entry = dict(parsed)
         entry["cb"] = callback
+        # Same shortcut bound twice replaces the previous callback (the JS
+        # side keeps one listener per shortcut, so stacking would fire both).
+        self._global_key_bindings[:] = [
+            e
+            for e in self._global_key_bindings
+            if not (
+                e["event_type"] == parsed["event_type"]
+                and e["key"] == parsed["key"]
+                and e["ctrl"] == parsed["ctrl"]
+                and e["alt"] == parsed["alt"]
+                and e["shift"] == parsed["shift"]
+            )
+        ]
         self._global_key_bindings.append(entry)
         if self._running and self._window:
             self._eval_js(self._render_one_global_key_js(parsed))
 
-    def _render_one_global_key_js(self, parsed: dict[str, Any]) -> str:
+    def _global_key_js(self, parsed: dict[str, Any]) -> str:
         mods = {}
         if parsed["ctrl"]:
             mods["ctrl"] = True
@@ -468,10 +487,15 @@ class Application:
         mods_json = json.dumps(mods) if mods else "null"
         key_json = json.dumps(parsed["key"]) if parsed["key"] else "null"
         evt = json.dumps(parsed["event_type"])
-        return f"iskg_bind_global_key({evt},{key_json},{mods_json});"
+        # ``null`` id: window-level shortcuts belong to the application, not
+        # to a widget, so iskg_cleanup must never drop them.
+        return f"iskg_bind_global_key(null,{evt},{key_json},{mods_json});"
+
+    def _render_one_global_key_js(self, parsed: dict[str, Any]) -> str:
+        return self._global_key_js(parsed)
 
     def _render_global_keys_js(self) -> str:
-        return "".join(self._render_one_global_key_js(e) for e in self._global_key_bindings)
+        return "".join(self._global_key_js(e) for e in self._global_key_bindings)
 
     def _handle_global_event(self, event_name: str, event_data: Any) -> str | None:
         data: Any = event_data or {}

@@ -18,6 +18,22 @@ BRIDGE_JS = """
                 window.webkit.messageHandlers &&
                 window.webkit.messageHandlers.jsBridge
             ) {
+                // pywebview's jsBridge protocol always answers with
+                // window.pywebview._returnValuesCallbacks[funcName][id](retval).
+                // We are the *caller*, so the callback has to exist before the
+                // message goes out, otherwise every bridge event raises a
+                // JavascriptException in a Python thread (one traceback per
+                // keystroke).
+                try {
+                    var _pw = window.pywebview;
+                    if (_pw && _pw._returnValuesCallbacks) {
+                        var _cbs = _pw._returnValuesCallbacks[funcName];
+                        if (!_cbs) _cbs = _pw._returnValuesCallbacks[funcName] = {};
+                        if (!_cbs[id]) {
+                            _cbs[id] = function () { delete _cbs[id]; };
+                        }
+                    }
+                } catch (e) { /* pywebview not injected yet: nothing to answer */ }
                 window.webkit.messageHandlers.jsBridge.postMessage(
                     JSON.stringify({ funcName: funcName, params: params, id: id })
                 );
@@ -182,6 +198,72 @@ BRIDGE_JS = """
         if (el) el.focus();
     };
 
+    // tkinter keysym -> DOM ``KeyboardEvent.key``/``code`` aliases, so
+    // bindings written with tkinter names (<KeyPress-Return>, <Esc>,
+    // <space>, <Prior>, <KP_Enter>, <Control_L>...) match what the browser
+    // actually reports. Keys are compared lower-cased, so only the
+    // differences in spelling matter.
+    window.iskg_key_aliases = {
+        'return': 'enter',
+        'kp_enter': 'enter',
+        'enter': 'enter',
+        'esc': 'escape',
+        'escape': 'escape',
+        'space': ' ',
+        'spacebar': ' ',
+        'prior': 'pageup',
+        'page_up': 'pageup',
+        'next': 'pagedown',
+        'page_down': 'pagedown',
+        'del': 'delete',
+        'back_space': 'backspace',
+        'control_l': 'control',
+        'control_r': 'control',
+        'shift_l': 'shift',
+        'shift_r': 'shift',
+        'alt_l': 'alt',
+        'alt_r': 'alt',
+        'meta_l': 'meta',
+        'meta_r': 'meta',
+        'minus': '-',
+        'equal': '=',
+        'comma': ',',
+        'period': '.',
+        'slash': '/',
+        'semicolon': ';',
+        'quote': "'",
+        'bracketleft': '[',
+        'bracketright': ']',
+        'backslash': '\\\\',
+        'grave': '`'
+    };
+
+    // Normalise a key name (tkinter keysym or DOM key/code) for comparison.
+    window.iskg_norm_key = function(k) {
+        if (k === null || k === undefined) return '';
+        var s = String(k).toLowerCase();
+        var mapped = window.iskg_key_aliases[s];
+        return mapped !== undefined ? mapped : s;
+    };
+
+    // Does a DOM keyboard event satisfy a tkinter-style key filter?
+    window.iskg_key_matches = function(e, keyFilter) {
+        if (!keyFilter) return true;
+        var f = window.iskg_norm_key(keyFilter);
+        return window.iskg_norm_key(e.key) === f || window.iskg_norm_key(e.code) === f;
+    };
+
+    // Mark the event as handled by an ISKG key binding (checked by the
+    // default-button handler so an explicit widget binding wins).
+    window.iskg_key_claim = function(e, keyFilter, mods) {
+        // A *specific* key binding consumes the event; a generic "<Key>"
+        // watcher does not (it must not swallow the default button).
+        if (keyFilter) e.__iskg_consumed = true;
+        // Shortcuts with modifiers must not also trigger the host webview's
+        // own action for the same combination.
+        if (mods && (mods.ctrl || mods.alt) && e.preventDefault) e.preventDefault();
+    };
+
     window.iskg_bind_key = function(id, eventType, keyFilter, mods, _retry) {
         var el = document.getElementById(id);
         if (!el) {
@@ -191,29 +273,48 @@ BRIDGE_JS = """
             if (!_retry) setTimeout(function(){iskg_bind_key(id,eventType,keyFilter,mods,1);},50);
             return;
         }
-        // Clean up existing key listener to avoid duplicates on re-bind
-        if (el._iskg_key_fn) {
-            el.removeEventListener(eventType === 'keyrelease' ? 'keyup' : 'keydown', el._iskg_key_fn);
-        }
+        var type = eventType === 'keyrelease' ? 'keyup' : 'keydown';
+        // One listener per (eventType, key, mods) slot: a widget may bind
+        // several keys (e.g. <KeyPress-a> and <KeyPress-b>) and each binding
+        // must keep its own listener instead of replacing the previous one.
+        if (!el._iskg_key_fns) el._iskg_key_fns = {};
+        var slot = eventType + '|' + (keyFilter || '') + '|' + JSON.stringify(mods || null);
+        if (el._iskg_key_fns[slot]) el.removeEventListener(type, el._iskg_key_fns[slot]);
         var fn = function(e) {
-            if (keyFilter && e.key !== keyFilter && e.code !== keyFilter && e.key.toLowerCase() !== keyFilter.toLowerCase()) return;
+            if (!window.iskg_key_matches(e, keyFilter)) return;
             if (mods) {
                 if (mods.ctrl && !e.ctrlKey) return;
                 if (mods.alt && !e.altKey) return;
                 if (mods.shift && !e.shiftKey) return;
             }
+            window.iskg_key_claim(e, keyFilter, mods);
             var data = JSON.stringify({key:e.key,code:e.code,ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey});
             iskg_bridge_event(id, eventType, data);
         };
-        el.addEventListener(eventType === 'keyrelease' ? 'keyup' : 'keydown', fn);
+        el.addEventListener(type, fn);
+        el._iskg_key_fns[slot] = fn;
+        // Kept for widgets/tests that inspect the raw listener.
         el._iskg_key_fn = fn;
     };
 
-    window.iskg_unbind_key = function(id, eventType) {
+    // Remove key bindings of ``eventType`` from a widget. Passing
+    // ``keyFilter``/``mods`` (even when ``keyFilter`` is null, i.e. a
+    // ``<Key>`` binding) removes only that slot; omitting them removes
+    // every binding of that type (legacy 2-arg behaviour).
+    window.iskg_unbind_key = function(id, eventType, keyFilter, mods) {
         var el = document.getElementById(id);
-        if (el && el._iskg_key_fn) {
-            el.removeEventListener(eventType === 'keyrelease' ? 'keyup' : 'keydown', el._iskg_key_fn);
-            delete el._iskg_key_fn;
+        if (!el || !el._iskg_key_fns) return;
+        var type = eventType === 'keyrelease' ? 'keyup' : 'keydown';
+        var prefix = eventType + '|';
+        var exact = null;
+        if (keyFilter !== undefined) {
+            exact = eventType + '|' + (keyFilter || '') + '|' + JSON.stringify(mods || null);
+        }
+        for (var slot in el._iskg_key_fns) {
+            if (slot.indexOf(prefix) !== 0) continue;
+            if (exact !== null && slot !== exact) continue;
+            el.removeEventListener(type, el._iskg_key_fns[slot]);
+            delete el._iskg_key_fns[slot];
         }
     };
 
@@ -250,12 +351,15 @@ BRIDGE_JS = """
     window.iskg_cleanup = function(id) {
         var el = document.getElementById(id);
         if (el) {
-            // Remove keyboard handlers
-            if (el._iskg_key_fn) {
-                el.removeEventListener('keydown', el._iskg_key_fn);
-                el.removeEventListener('keyup', el._iskg_key_fn);
-                delete el._iskg_key_fn;
+            // Remove keyboard handlers (every slot, both key types)
+            if (el._iskg_key_fns) {
+                for (var kslot in el._iskg_key_fns) {
+                    var ktype = kslot.indexOf('keyrelease|') === 0 ? 'keyup' : 'keydown';
+                    el.removeEventListener(ktype, el._iskg_key_fns[kslot]);
+                }
+                delete el._iskg_key_fns;
             }
+            if (el._iskg_key_fn) delete el._iskg_key_fn;
             // Remove gesture listeners (touchstart, touchend, touchmove, touchcancel)
             if (el._iskg_gesture_fns) {
                 for (var type in el._iskg_gesture_fns) {
@@ -428,6 +532,7 @@ BRIDGE_JS = """
         dragover: null,
         drop: null,
         keydown_global_keys: null,
+        keyup_global_keys: null,
         keydown_default_btn: null,
     };
 
@@ -465,6 +570,10 @@ BRIDGE_JS = """
         if (h.keydown_global_keys) {
             document.removeEventListener('keydown', h.keydown_global_keys);
             h.keydown_global_keys = null;
+        }
+        if (h.keyup_global_keys) {
+            document.removeEventListener('keyup', h.keyup_global_keys);
+            h.keyup_global_keys = null;
         }
         if (h.keydown_default_btn) {
             document.removeEventListener('keydown', h.keydown_default_btn);
@@ -612,7 +721,10 @@ BRIDGE_JS = """
     // Prevents the browser's native tabbing so ISKG controls the focus order.
     window._iskg_global_handlers.keydown_tab = function(e) {
         if (e.key !== 'Tab') return;
-        if (e.target && e.target.isContentEditable) return;
+        // Textareas/content-editable editors keep the browser default (Tab
+        // inserts a tab char) instead of stealing focus; everything else is
+        // traversed by ISKG.
+        if (e.target && (e.target.isContentEditable || e.target.tagName === 'TEXTAREA')) return;
         e.preventDefault();
         iskg_bridge_event('__iskg_focus__', e.shiftKey ? 'tabprev' : 'tabnext', JSON.stringify(''));
     };
@@ -658,29 +770,47 @@ BRIDGE_JS = """
 
     // Global (window-wide) key bindings, e.g. <Control-s>. Listens on
     // document so they fire regardless of which widget has focus.
+    // Python renders: iskg_bind_global_key(<id|null>, <event_type>, <key>, <mods>)
     window._iskg_global_keys = [];
     window.iskg_bind_global_key = function(id, evt, keyFilter, mods) {
         var entry = { id: id, t: evt, k: keyFilter, m: mods };
-        window._iskg_global_keys.push(entry);
+        // Re-binding the same shortcut replaces it (one dispatch per
+        // shortcut; Python also replaces the Python-side callback).
+        var keys = window._iskg_global_keys;
+        for (var j = keys.length - 1; j >= 0; j--) {
+            var old = keys[j];
+            if (old.t === evt && old.k === keyFilter &&
+                JSON.stringify(old.m || null) === JSON.stringify(mods || null)) {
+                keys.splice(j, 1);
+            }
+        }
+        keys.push(entry);
         if (!window._iskg_global_keys_bound) {
             window._iskg_global_keys_bound = true;
-            window._iskg_global_handlers.keydown_global_keys = function(e) {
+            var handler = function(e) {
                 if (!window._iskg_global_keys_bound) return;
+                // keydown carries "keypress" entries, keyup "keyrelease" ones.
+                var want = e.type === 'keyup' ? 'keyrelease' : 'keypress';
                 for (var i = 0; i < window._iskg_global_keys.length; i++) {
                     var ent = window._iskg_global_keys[i];
-                    if (ent.t !== 'keypress') continue;
-                    if (ent.k && e.key !== ent.k && e.code !== ent.k &&
-                        e.key.toLowerCase() !== String(ent.k).toLowerCase()) continue;
+                    if (ent.t !== want) continue;
+                    if (!window.iskg_key_matches(e, ent.k)) continue;
                     if (ent.m) {
                         if (ent.m.ctrl && !e.ctrlKey) continue;
                         if (ent.m.alt && !e.altKey) continue;
                         if (ent.m.shift && !e.shiftKey) continue;
                     }
+                    window.iskg_key_claim(e, ent.k, ent.m);
                     var data = JSON.stringify({key:e.key,code:e.code,ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey});
-                    iskg_bridge_event('__iskg_global__', 'key', data);
+                    // Python dispatches "key" for keypress and "global" for
+                    // keyrelease (see Application._handle_global_event).
+                    iskg_bridge_event('__iskg_global__', want === 'keyrelease' ? 'global' : 'key', data);
                 }
             };
-            document.addEventListener('keydown', window._iskg_global_handlers.keydown_global_keys);
+            window._iskg_global_handlers.keydown_global_keys = handler;
+            window._iskg_global_handlers.keyup_global_keys = handler;
+            document.addEventListener('keydown', handler);
+            document.addEventListener('keyup', handler);
         }
         return true;
     };
@@ -736,12 +866,14 @@ def build_html(
             "window.iskg_default_button = " + _json.dumps(default_button_id) + ";\n"
             "window._iskg_global_handlers.keydown_default_btn = function(e) {\n"
             "  if (e.key !== 'Enter') return;\n"
-            "  var t = e.target.tagName;\n"
+            "  // A widget binding on <KeyPress-Enter>/<KeyPress-Return> claimed\n"
+            "  // the event; an explicit binding always wins over the default button.\n"
+            "  if (e.__iskg_consumed) return;\n"
+            "  var t = e.target && e.target.tagName;\n"
+            "  // Editors keep Enter (newline / their own handler).\n"
             "  if (t === 'TEXTAREA') return;\n"
-            "  if (t === 'INPUT') {\n"
-            "    var type = e.target.type || '';\n"
-            "    if (type !== 'button' && type !== 'submit' && type !== 'reset') return;\n"
-            "  }\n"
+            "  if (e.target && e.target.isContentEditable) return;\n"
+            "  // Tk parity: Enter inside a text Entry activates the default button.\n"
             "  var b = document.getElementById(window.iskg_default_button);\n"
             "  if (b) { e.preventDefault(); b.click(); }\n"
             "};\n"

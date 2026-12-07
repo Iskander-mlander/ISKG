@@ -17,6 +17,18 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.52
+
+**Puente de teclado** — verificado en ventana real con `xdotool`, no solo en headless:
+- **`app.bind("<Control-s>")` no disparaba nunca**: Python emitía 3 argumentos y el JS esperaba 4 (`id, evt, keyFilter, mods`) → el handler descartaba todo. Los tests en Python no lo veían porque disparan el bridge a mano.
+- **Atajos `<KeyRelease-*>` globales muertos**: solo había listener de `keydown` y Python despachaba un nombre de evento que el JS nunca enviaba.
+- **Aliases tkinter → DOM**: `<KeyPress-Return>` ahora dispara con `Enter` (también `Esc`, `space`, `Prior`/`Next`, `KP_Enter`, `Del`...), con la tabla espejada en Python y JS y test de paridad.
+- **Varios binds de tecla en el mismo widget** ya no se pisan (slot por tipo+tecla+mods) y `unbind` desliga solo esa tecla; re-ligar reemplaza, como en tkinter.
+- **`default=True` + Enter en un `Entry`** activa el botón (paridad Tk); un `<textarea>` conserva su Enter y una binding explícita gana sobre él.
+- **Tab** deja de robar el tabulador en `Text`; los atajos con Ctrl/Alt llaman a `preventDefault()`.
+- **Un traceback por evento de pywebview** (`_returnValuesCallbacks["on_event"] is not a function`) → stderr limpio al teclear.
+- **Tests**: nueva suite `test_js_keyboard.py` que corre el JS *emitido* en Node y dispara `keydown`/`keyup` reales; **1109 pasan (2 skip)**.
+
 ## What's new in 0.4.51
 
 **Regresiones tras la actualización GTK/WebKit/pywebview** — un solo `SyntaxError` en el bloque de inicialización abortaba *todo* el `<script>` de widgets:

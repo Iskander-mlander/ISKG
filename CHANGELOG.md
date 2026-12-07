@@ -1,5 +1,56 @@
 # Changelog
 
+## [0.4.52] — 2026-12-07
+
+### Fixed — Puente de teclado
+
+- **`app.bind("<Control-s>")` no disparaba nunca en una ventana real.**
+  Python emitía `iskg_bind_global_key(evt,key,mods)` (3 argumentos) y el
+  runtime esperaba `(id, evt, keyFilter, mods)`: `keyFilter` recibía el
+  nombre del evento y el handler lo descartaba todo. Los tests en Python no
+  lo veían porque disparan el bridge a mano. Ahora la llamada lleva
+  `id=null` y las cuatro firmas coinciden.
+- **Atajos `<KeyRelease-*>` globales muertos**: solo existía el listener de
+  `keydown` y el handler filtraba `keypress`; Python despachaba además el
+  nombre `"global"`, que el JS nunca enviaba. Ahora hay `keydown` + `keyup`
+  y el `keyup` envía `'global'`.
+- **Aliases tkinter → DOM**: `<KeyPress-Return>` no llegaba a disparar
+  porque el navegador informa `Enter`. Nueva tabla `iskg_key_aliases`
+  (`Return`/`KP_Enter` → `Enter`, `Esc` → `Escape`, `space`, `Prior`/`Next`,
+  `Del`, `Control_L`...) con paridad Python ↔ JS verificada por test.
+- **Varios binds de tecla en el mismo widget se pisaban entre sí**:
+  `iskg_bind_key` dejaba un solo listener por elemento. Ahora hay un slot
+  por `(tipo, tecla, mods)` y `iskg_unbind_key(id, tipo, tecla, mods)`
+  desliga solo ese slot (antes mataba todas las teclas del widget).
+- **Re-ligar la misma tecla duplicaba el dispatch**: ahora reemplaza al
+  callback anterior, como en tkinter (también en `app.bind`).
+- **Botón `default=True` + Enter en un `Entry` no hacía nada**: el handler
+  exigía un `INPUT` de tipo `button`/`submit`. Ahora Enter en un Entry
+  activa el botón por defecto (paridad con Tk), un `<textarea>` o
+  `contenteditable` conserva su Enter, y una binding explícita
+  `<KeyPress-Enter>`/`<KeyPress-Return>` gana sobre él.
+- **Tab robaba el tabulador en `Text`**: el handler global de Tab solo
+  saltaba `contenteditable`; ahora también los `<textarea>`, que escriben
+  tabulador en vez de mover el foco.
+- **`preventDefault()` en atajos con Ctrl/Alt**: el WebView del host ya no
+  ejecuta su propia acción para la misma combinación (una binding de tecla
+  genérica tipo `<Key>` no consume el evento).
+- **`Widget.unbind("<KeyPress-x>")`** desligaba el slot genérico del tipo
+  completo; ahora solo esa tecla y sus modificadores.
+- **Un traceback por evento de puente**: cada evento hacía fallar a
+  pywebview con `_returnValuesCallbacks["on_event"][id] is not a function`
+  (una excepción en un hilo de Python por tecla pulsada). `BRIDGE_JS`
+  registra ahora el callback de retorno antes de postear el mensaje.
+
+### Tests
+
+- Nueva suite `tests/test_js_keyboard.py` (+ `tests/js/harness.js` y
+  `tests/js/scenario_keys.js`): coge los bloques `<script>` que genera una
+  app real y los corre en **Node** contra un DOM mínimo, disparando
+  `keydown`/`keyup` de verdad — aliases, atajos globales, unbind por slot,
+  botón por defecto, Tab y `iskg_cleanup_global`. Se salta sin `node`.
+- **1109 tests pasan (0 fail)**, `ruff check`/`format` limpios.
+
 ## [0.4.51] — 2026-12-06
 
 ### Fixed — Regresiones tras la actualización GTK/WebKit/pywebview

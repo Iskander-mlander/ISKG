@@ -246,7 +246,10 @@ def test_global_shortcut_bind_and_dispatch():
     app.bind("<Control-s>", lambda d: got.append(("ctrl-s", d.get("key"))))
     app.bind("<KeyRelease-a>", lambda d: got.append(("rel-a", d.get("key"))))
     loop = app.test_loop()
-    assert 'iskg_bind_global_key("keypress","s",{"ctrl": true});' in loop.html
+    # The JS runtime is `iskg_bind_global_key(id, evt, keyFilter, mods)`, so
+    # the renderer must pass all four (id is null for window-level shortcuts).
+    assert 'iskg_bind_global_key(null,"keypress","s",{"ctrl": true});' in loop.html
+    assert 'iskg_bind_global_key(null,"keyrelease","a",null);' in loop.html
 
     loop.fire("__iskg_global__", "key", {"key": "s", "code": "KeyS", "ctrl": True})
     assert got == [("ctrl-s", "s")]

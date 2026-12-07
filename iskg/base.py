@@ -117,6 +117,63 @@ def _pad_css(axis: str, value: Any) -> str:
     return f"margin-top:{first}px;margin-bottom:{second}px;"
 
 
+#: tkinter keysym → DOM ``KeyboardEvent.key``/``code`` aliases. Mirrors
+#: ``window.iskg_key_aliases`` in :data:`iskg.template.BRIDGE_JS`; the
+#: ``tests/test_js_keyboard.py`` suite fails if the two drift apart.
+_KEY_ALIASES: dict[str, str] = {
+    "return": "enter",
+    "kp_enter": "enter",
+    "enter": "enter",
+    "esc": "escape",
+    "escape": "escape",
+    "space": " ",
+    "spacebar": " ",
+    "prior": "pageup",
+    "page_up": "pageup",
+    "next": "pagedown",
+    "page_down": "pagedown",
+    "del": "delete",
+    "back_space": "backspace",
+    "control_l": "control",
+    "control_r": "control",
+    "shift_l": "shift",
+    "shift_r": "shift",
+    "alt_l": "alt",
+    "alt_r": "alt",
+    "meta_l": "meta",
+    "meta_r": "meta",
+    "minus": "-",
+    "equal": "=",
+    "comma": ",",
+    "period": ".",
+    "slash": "/",
+    "semicolon": ";",
+    "quote": "'",
+    "bracketleft": "[",
+    "bracketright": "]",
+    "backslash": "\\",
+    "grave": "`",
+}
+
+
+def _norm_key(key: Any) -> str:
+    """Normalise a tkinter keysym or a DOM key/code for comparison."""
+    if key is None:
+        return ""
+    s = str(key).lower()
+    return _KEY_ALIASES.get(s, s)
+
+
+def _key_matches(key_filter: Any, payload: Any) -> bool:
+    """Does a bridge key payload satisfy a tkinter-style key filter?"""
+    if not key_filter:
+        return True
+    if not isinstance(payload, dict):
+        return False
+    wanted = _norm_key(key_filter)
+    return _norm_key(payload.get("key")) == wanted or _norm_key(payload.get("code")) == wanted
+
+
 _CONFIG_TO_CSS: list[tuple[str, str, bool]] = [
     ("padding", "padding", True),
     ("bg", "background", False),
@@ -1126,6 +1183,19 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
     def _install_key_binding(self, parsed: dict[str, Any], callback: Callable) -> None:
         entry = dict(parsed)
         entry["cb"] = callback
+        # tkinter semantics: binding the same key twice *replaces* the
+        # previous callback instead of stacking a second dispatch.
+        self._key_bindings[:] = [
+            e
+            for e in self._key_bindings
+            if not (
+                e["event_type"] == parsed["event_type"]
+                and e["key"] == parsed["key"]
+                and e["ctrl"] == parsed["ctrl"]
+                and e["alt"] == parsed["alt"]
+                and e["shift"] == parsed["shift"]
+            )
+        ]
         self._key_bindings.append(entry)
         self._bindings[parsed["event_type"]] = callback
         if self._app and self._app._running:
@@ -1192,7 +1262,16 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         receives a dict with ``x`` and ``y``.
 
         Key event callbacks receive a dict with ``key``, ``code``, ``ctrl``,
-        ``alt``, ``shift``.
+        ``alt``, ``shift``. Key names are tkinter keysyms and are matched
+        against what the browser reports, so ``"<KeyPress-Return>"`` fires on
+        DOM ``Enter`` (also ``Esc``/``space``/``Prior``/``Next``/``KP_Enter``/
+        ``Del``...). Binding the same key twice replaces the previous
+        callback, and a specific binding wins over the app's ``default``
+        button when Enter is pressed.
+
+        Only events the widget actually emits reach the callback; binding a
+        name nothing emits (e.g. ``"mouseover"`` on a Label) is accepted
+        silently and never fires.
 
         Touch gestures: ``"swipe"`` (receives ``direction``, ``distance``, ``duration``),
         ``"pinch"`` (receives ``scale``), ``"longpress"`` (receives ``x``, ``y``).
@@ -1216,7 +1295,11 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
                 self._eval_js(f'iskg_register_breakpoint_listener("{self._id}");')
 
     def unbind(self, event: str) -> None:
-        """Remove a previously bound event callback."""
+        """Remove a previously bound event callback.
+
+        For tkinter-style key events only that ``(type, key, modifiers)``
+        binding is removed: the widget's other key bindings keep working.
+        """
         parsed = self._parse_key_event(event)
         if parsed is not None:
             et = parsed["event_type"]
@@ -1231,9 +1314,28 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
                     and e["shift"] == parsed["shift"]
                 )
             ]
-            self._bindings.pop(et, None)
+            # The generic slot must keep pointing at a binding that still
+            # exists: a widget may hold several key bindings of the same type.
+            still = [e for e in self._key_bindings if e["event_type"] == et]
+            if still:
+                self._bindings[et] = still[-1]["cb"]
+            else:
+                self._bindings.pop(et, None)
             if self._app and self._app._running:
-                self._eval_js(f'iskg_unbind_key("{self._id}",{json.dumps(et)});')
+                mods = {}
+                if parsed["ctrl"]:
+                    mods["ctrl"] = True
+                if parsed["alt"]:
+                    mods["alt"] = True
+                if parsed["shift"]:
+                    mods["shift"] = True
+                key_json = json.dumps(parsed["key"]) if parsed["key"] else "null"
+                mods_json = json.dumps(mods) if mods else "null"
+                # Slot-specific: only this (type, key, mods) listener is
+                # removed in the DOM, the widget's other keys keep working.
+                self._eval_js(
+                    f'iskg_unbind_key("{self._id}",{json.dumps(et)},{key_json},{mods_json});'
+                )
         else:
             self._bindings.pop(event, None)
             if self._app and self._app._running:
@@ -1342,6 +1444,24 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
                 self._textvariable.set(str(event_data), _from_widget=self)
             if self._variable is not None and not getattr(self, "_variable_handled", False):
                 self._variable.set(event_data, _from_widget=self)
+        if event_name in ("keypress", "keyrelease"):
+            # One bridge event name per key *type*, so the payload is what
+            # tells which of the widget's key bindings actually matched.
+            payload = event_data if isinstance(event_data, dict) else {}
+            for entry in list(self._key_bindings):
+                if entry["event_type"] != event_name:
+                    continue
+                if not _key_matches(entry.get("key"), payload):
+                    continue
+                if entry.get("ctrl") and not payload.get("ctrl"):
+                    continue
+                if entry.get("alt") and not payload.get("alt"):
+                    continue
+                if entry.get("shift") and not payload.get("shift"):
+                    continue
+                if entry["cb"](payload) == "break":
+                    return "break"
+            return None
         cb = self._bindings.get(event_name)
         if cb:
             result = cb(event_data)
