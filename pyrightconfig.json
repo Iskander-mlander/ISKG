@@ -3,8 +3,9 @@
   "exclude": ["**/node_modules", "**/__pycache__", ".venv", "venv", "build", "dist", "examples"],
   "pythonVersion": "3.10",
   "pythonPlatform": "All",
+  "extraPaths": ["."],
   "executionEnvironments": [
-    { "root": "iskg", "pythonVersion": "3.10", "pythonPlatform": "All" },
-    { "root": "tests", "pythonVersion": "3.10", "pythonPlatform": "All" }
+    { "root": "iskg", "pythonVersion": "3.10", "pythonPlatform": "All", "extraPaths": ["."] },
+    { "root": "tests", "pythonVersion": "3.10", "pythonPlatform": "All", "extraPaths": ["."] }
   ]
 }

@@ -103,7 +103,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15]
+        # macos-14's arm64 runner config was retired by GitHub
+        # ("The configuration 'macos-14-arm64-us-default' is not supported").
+        os: [macos-15]
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v5
