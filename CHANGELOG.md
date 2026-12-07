@@ -49,7 +49,24 @@
   app real y los corre en **Node** contra un DOM mínimo, disparando
   `keydown`/`keyup` de verdad — aliases, atajos globales, unbind por slot,
   botón por defecto, Tab y `iskg_cleanup_global`. Se salta sin `node`.
-- **1109 tests pasan (0 fail)**, `ruff check`/`format` limpios.
+- **1110 tests pasan (2 skip)**, `ruff check`/`format` limpios.
+
+### CI (posterior al tag, solo repo)
+
+La CI venía roja desde `ba90743` (0.4.38), sin relación con el puente de
+teclado. Tres causas distintas, arregladas aquí:
+
+- **`typecheck`** — los `executionEnvironments` de `pyrightconfig.json`
+  (`root: "iskg"`) hacían que `import iskg` se buscara dentro de `iskg/`:
+  2 `reportMissingImports` en `cli.py`. Añadido `extraPaths: ["."]`;
+  verificado en un venv limpio tipo CI → 0 errores.
+- **`test-mac` (5 jobs)** — GitHub retiró la configuración de runner
+  `macos-14-arm64-us-default`; la matriz queda con `macos-15`.
+- **`test-win` (10 jobs)** — `tests/test_js_syntax.py` escribía su
+  fichero temporal en `/tmp` hardcodeado (`FileNotFoundError` en los 10
+  jobs). Ahora usa `tempfile.gettempdir()`. Además el paso `pytest` de
+  `test-win` emite cada `FAILED`/`ERROR` como anotación `::error::`, que
+  se lee en la página del run sin necesidad de descargar logs.
 
 ## [0.4.51] — 2026-12-06
 

@@ -27,7 +27,7 @@ No browser, no HTTP server — just a Python process and a lightweight WebView.
 - **`default=True` + Enter en un `Entry`** activa el botón (paridad Tk); un `<textarea>` conserva su Enter y una binding explícita gana sobre él.
 - **Tab** deja de robar el tabulador en `Text`; los atajos con Ctrl/Alt llaman a `preventDefault()`.
 - **Un traceback por evento de pywebview** (`_returnValuesCallbacks["on_event"] is not a function`) → stderr limpio al teclear.
-- **Tests**: nueva suite `test_js_keyboard.py` que corre el JS *emitido* en Node y dispara `keydown`/`keyup` reales; **1109 pasan (2 skip)**.
+- **Tests**: nueva suite `test_js_keyboard.py` que corre el JS *emitido* en Node y dispara `keydown`/`keyup` reales; **1110 pasan (2 skip)**.
 
 ## What's new in 0.4.51
 

@@ -26,6 +26,7 @@ import os
 import pkgutil
 import shutil
 import subprocess
+import tempfile
 
 import pytest
 
@@ -64,7 +65,9 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node no disponible para --
 def _syntax_error(js: str) -> str | None:
     """Devuelve el error de sintaxis de *js*, o ``None`` si parsea."""
     assert NODE is not None
-    path = f"/tmp/iskg_js_check_{os.getpid()}.js"
+    # El directorio temporal del sistema: /tmp no existe en Windows, donde
+    # este test fallaba con FileNotFoundError en los 10 jobs de test-win.
+    path = os.path.join(tempfile.gettempdir(), f"iskg_js_check_{os.getpid()}.js")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(js)
     try:
