@@ -137,7 +137,9 @@ class TimeSeriesGraph(Widget):
         w = int(self._config_dict.get("width", 300))
         h = int(self._config_dict.get("height", 80))
         style = self._render_style()
-        return f'<svg id="{self._id}" class="iskg-chart" viewBox="0 0 {w} {h}" width="{w}" height="{h}" style="{style}"></svg>'
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'<svg id="{self._id}" class="iskg-chart" viewBox="0 0 {w} {h}" width="{w}" height="{h}" style="{style}"{attrs}></svg>'
 
     def _render_js(self) -> str:
         return self._render_update_js()
@@ -232,4 +234,6 @@ class Sparkline(TimeSeriesGraph):
         w = int(self._config_dict.get("width", 80))
         h = int(self._config_dict.get("height", 24))
         style = self._render_style()
-        return f'<svg id="{self._id}" class="iskg-chart" viewBox="0 0 {w} {h}" width="{w}" height="{h}" style="{style}"></svg>'
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'<svg id="{self._id}" class="iskg-chart" viewBox="0 0 {w} {h}" width="{w}" height="{h}" style="{style}"{attrs}></svg>'

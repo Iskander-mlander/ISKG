@@ -279,6 +279,7 @@ _WIDGET_CONFIG_KEYS = frozenset(
         "editable",
         "expand",
         "fit",
+        "flat",
         "flex",
         "font",
         "font-family",
@@ -413,6 +414,11 @@ class Widget:
 
     _FIRST_POSITIONAL_AS_TEXT = False
 
+    #: Config keys whose value is a CSS class toggled on the widget's own
+    #: element, e.g. ``{"flat": "iskg-frame-flat"}`` on :class:`Frame`.
+    #: Lets ``widget.config(flat=True)`` restyle without re-rendering.
+    _CLASS_TOGGLE_KEYS: dict[str, str] = {}
+
     def __init__(self, parent: Widget | None = None, **kwargs: Any) -> None:
         # Inherit / set up state before normal param processing so
         # ``__init_subclass__`` hooks (if any) can override behaviour.
@@ -439,8 +445,11 @@ class Widget:
         for k, v in kwargs.items():
             key = k.replace("_", "-")
             if key == "state":
-                self._config_dict["state"] = v
-                self._config_dict["disabled"] = v == "disabled"
+                self._set_state(v)
+            elif key == "disabled":
+                self._set_flag("disabled", bool(v))
+            elif key == "readonly":
+                self._set_flag("readonly", bool(v))
             elif key == "font":
                 self._set_font(v)
             elif key in ("textvariable", "text-variable"):
@@ -722,6 +731,12 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             key = k.replace("_", "-")
             if key == "state":
                 self._set_state(v)
+            elif key == "disabled":
+                self._set_flag("disabled", bool(v))
+            elif key == "readonly":
+                self._set_flag("readonly", bool(v))
+            elif key in self._CLASS_TOGGLE_KEYS:
+                self._set_class_toggle(key, bool(v))
             elif key == "visible":
                 _validate_config_type("visible", v)
                 if v:
@@ -855,21 +870,93 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             if len(v) > 2:
                 self._config_dict["font-weight"] = v[2]
 
-    def _set_state(self, state: str) -> None:
-        self._config_dict["state"] = state
-        self._config_dict["disabled"] = state == "disabled"
-        if state == "disabled":
-            self._eval_js(f'iskg_set_enabled("{self._id}",false);')
-        elif state == "readonly":
-            self._eval_js(f'iskg_set_attr("{self._id}","readonly","true");')
+    def _derive_state(self) -> str:
+        """Effective state string derived from the two independent flags.
+
+        ``disabled`` wins over ``readonly``: a disabled widget cannot be
+        edited either way.
+        """
+        if self._config_dict.get("disabled"):
+            return "disabled"
+        if self._config_dict.get("readonly"):
+            return "readonly"
+        return "normal"
+
+    def _set_flag(self, key: str, value: bool) -> None:
+        """Set a single state flag (``disabled`` / ``readonly``).
+
+        The other flag is left untouched, so ``enabled = True`` on a
+        read-only widget keeps it read-only (and vice versa). Keeps the
+        canonical ``state`` string and the DOM in sync.
+        """
+        if key not in ("disabled", "readonly"):
+            raise ValueError(f"unknown state flag {key!r}")
+        value = bool(value)
+        self._config_dict[key] = value
+        self._config_dict["state"] = self._derive_state()
+        if key == "disabled":
+            # ``iskg_set_enabled`` toggles the flag only: the readonly state
+            # survives re-enabling (and the other way around).
+            self._eval_js(f'iskg_set_enabled("{self._id}",{str(not value).lower()});')
         else:
-            self._eval_js(f'iskg_set_enabled("{self._id}",true);')
-            self._eval_js(f'iskg_set_attr("{self._id}","readonly","");')
+            self._eval_js(f'iskg_set_readonly("{self._id}",{str(value).lower()});')
+
+    def _set_state(self, state: str) -> None:
+        """Apply a widget state: ``"normal"``, ``"readonly"`` or ``"disabled"``.
+
+        ``disabled`` and ``readonly`` are stored as two *independent* flags
+        (``_config_dict['disabled']`` / ``_config_dict['readonly']``); the
+        canonical ``_config_dict['state']`` string is re-derived from them so
+        the two never disagree:
+
+        * ``"normal"``   → enabled and editable (both flags cleared);
+        * ``"readonly"`` → enabled but not editable (clears ``disabled``);
+        * ``"disabled"`` → not editable (the ``readonly`` flag is *kept*, so
+          re-enabling restores it).
+
+        The DOM is updated through :func:`iskg_set_state`, which removes the
+        ``disabled``/``readonly`` attributes instead of writing an empty value
+        (an empty ``setAttribute`` leaves the attribute present, which keeps
+        inputs read-only in the browser).
+        """
+        normalized = str(state if state is not None else "normal").strip().lower()
+        if not normalized:
+            normalized = "normal"
+        if normalized not in ("normal", "disabled", "readonly"):
+            warnings.warn(
+                f"Unknown state {state!r} on {type(self).__name__}; "
+                "expected 'normal', 'disabled' or 'readonly'.",
+                stacklevel=2,
+            )
+            return
+        if normalized == "disabled":
+            self._config_dict["disabled"] = True
+        elif normalized == "readonly":
+            self._config_dict["disabled"] = False
+            self._config_dict["readonly"] = True
+        else:
+            self._config_dict["disabled"] = False
+            self._config_dict["readonly"] = False
+        self._config_dict["state"] = self._derive_state()
+        self._eval_js(f'iskg_set_state("{self._id}","{normalized}");')
+
+    def _set_class_toggle(self, key: str, value: bool) -> None:
+        """Toggle the CSS class registered for a config key (see
+        :attr:`_CLASS_TOGGLE_KEYS`) on the widget's own element."""
+        cls = self._CLASS_TOGGLE_KEYS[key]
+        value = bool(value)
+        self._config_dict[key] = value
+        helper = "iskg_add_class" if value else "iskg_remove_class"
+        self._eval_js(f'{helper}("{self._id}","{cls}");')
 
     @property
     def state(self) -> str:
-        """Get the widget state (``"normal"``, ``"disabled"``, ``"readonly"``)."""
-        return self._config_dict.get("state", "normal")
+        """Widget state: ``"normal"``, ``"readonly"`` or ``"disabled"``.
+
+        Derived from the :attr:`enabled` / :attr:`readonly` flags, so it stays
+        coherent no matter which of them was set last.
+        """
+        return self._derive_state()
 
     @state.setter
     def state(self, value: str) -> None:
@@ -955,21 +1042,25 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
 
     @property
     def enabled(self) -> bool:
-        """Whether the widget is enabled (not disabled)."""
+        """Whether the widget is enabled (not disabled).
+
+        Independent of :attr:`readonly`: a widget can be disabled *and*
+        read-only, and clearing one keeps the other.
+        """
         return not self._config_dict.get("disabled", False)
 
     @enabled.setter
     def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
+        self._set_flag("disabled", not bool(value))
 
     @property
     def readonly(self) -> bool:
-        """Whether the widget is read-only."""
-        return self._config_dict.get("readonly", False) or self.state == "readonly"
+        """Whether the widget is read-only (enabled but not editable)."""
+        return bool(self._config_dict.get("readonly", False))
 
     @readonly.setter
     def readonly(self, value: bool) -> None:
-        self._set_state("readonly" if value else "normal")
+        self._set_flag("readonly", bool(value))
 
     @property
     def undo_stack(self) -> Any:
@@ -1416,6 +1507,11 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         return False
 
     def _handle_bridge_event(self, event_name: str, event_data: Any) -> str | None:
+        # Un widget deshabilitado (o cualquier widget bajo un contenedor
+        # deshabilitado) no procesa eventos: contraparte en Python de la
+        # guarda de ``iskg_bridge_event`` y de ``pointer-events: none``.
+        if self._is_inert():
+            return None
         if event_name == "click" and self.takefocus:
             app = self._app
             if app is not None:
@@ -1591,24 +1687,40 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         return ""
 
     def _render_attr_update_js(self) -> str:
+        """JavaScript that pushes the state flags to the DOM.
+
+        Emitted on every sync. The helpers *remove* the attributes when the
+        flag clears: ``setAttribute(attr, "")`` would leave the attribute
+        present, which keeps inputs read-only in the browser even though
+        Python already says ``state == "normal"``.
+        """
         parts = []
         disabled = self._config_dict.get("disabled")
         if disabled is not None:
-            parts.append(f'iskg_set_enabled("{self._id}",{"false" if disabled else "true"});')
+            parts.append(f'iskg_set_enabled("{self._id}",{str(not disabled).lower()});')
         readonly = self._config_dict.get("readonly")
         if readonly is not None:
-            parts.append(
-                f'iskg_set_attr("{self._id}","readonly",{"true" if readonly else "false"});'
-            )
+            parts.append(f'iskg_set_readonly("{self._id}",{str(bool(readonly)).lower()});')
         return "".join(parts) if parts else ""
 
     def _render_attrs(self) -> str:
-        """Return common HTML attributes (tabindex, disabled, ARIA)."""
+        """Return common HTML attributes (tabindex, disabled, ARIA, state classes).
+
+        The state/validation classes (``iskg-readonly``, ``iskg-invalid``) go
+        into ``data-iskg-class`` instead of a second ``class="..."``: HTML keeps
+        the *first* ``class`` attribute of a tag, so appending another one here
+        was silently dropped for every widget that declares its own class
+        (i.e. almost all of them) — which is why read-only/invalid styling
+        never showed up. The bridge merges them into the real class list on
+        load.
+        """
         attrs = ""
+        classes: list[str] = []
         if self._config_dict.get("disabled"):
             attrs += " disabled"
-        if self._config_dict.get("readonly") or self.state == "readonly":
-            attrs += ' aria-readonly="true" class="iskg-readonly"'
+        if self.readonly:
+            attrs += ' aria-readonly="true"'
+            classes.append("iskg-readonly")
         if self._config_dict.get("draggable"):
             attrs += ' draggable="true"'
         if self._config_dict.get("takefocus", self._default_takefocus()):
@@ -1616,12 +1728,29 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         # Validation state → CSS class so invalid/intermediate styling applies.
         vstate = self._config_dict.get("validation_state")
         if vstate == "invalid":
-            attrs += ' class="iskg-invalid"'
+            classes.append("iskg-invalid")
             attrs += ' aria-invalid="true"'
         elif vstate == "intermediate":
             attrs += ' aria-invalid="false"'
+        if classes:
+            attrs += f' data-iskg-class="{" ".join(classes)}"'
         attrs += self._render_aria_attrs()
         return attrs
+
+    def _is_inert(self) -> bool:
+        """True when this widget or any ancestor is disabled.
+
+        Events coming from an inert subtree are dropped: disabling a container
+        must stop its children from reacting to clicks and keys too. The DOM
+        side backs this up with ``pointer-events: none`` and a guard in
+        ``iskg_bridge_event``.
+        """
+        w: Widget | None = self
+        while w is not None:
+            if w._config_dict.get("disabled"):
+                return True
+            w = w._parent
+        return False
 
     def _render_style(self) -> str:
         li = self._layout_info

@@ -437,6 +437,48 @@ html, body {
   50% { opacity:1; transform:scaleX(1); }
 }
 
+/* ===== FRAME PLANO (flat=True) =====
+   Contenedor sin chrome: quita borde, fondo, sombra y la línea animada de
+   arriba, pero conserva el padding de 6px (eso es layout, no decoración;
+   quítalo con padding=0). Heredado por Box/HBox/VBox/ScrolledFrame, así que
+   una fila de layout ya no necesita extra_css para deshacerse del marco. */
+.iskg-frame-flat {
+  background:transparent;
+  border:none;
+  box-shadow:none;
+  border-radius:0;
+}
+.iskg-frame-flat::before { display:none; }
+
+/* ===== ESTADOS: disabled / readonly =====
+   aria-disabled y aria-readonly los emite Widget._render_attrs() (y los
+   sincronizan iskg_set_enabled/iskg_set_readonly), así que el estilo llega
+   a *cualquier* elemento, también a los que no tienen estado :disabled
+   nativo (div de contenedor, span, label). pointer-events:none vuelve
+   inerte el árbol entero bajo un contenedor deshabilitado; la guarda de
+   iskg_bridge_event() y Widget._is_inert() cortan el resto por JS/Python. */
+[aria-disabled="true"] {
+  opacity:0.55;
+  pointer-events:none;
+}
+.iskg-frame[aria-disabled="true"] {
+  opacity:0.55;
+  border-style:dashed;
+}
+/* Sólo lectura: foco y selección siguen habilitados, la edición no. */
+input[aria-readonly="true"],
+textarea[aria-readonly="true"] {
+  background:var(--bg-panel-hi);
+  color:var(--text-dim);
+  cursor:default;
+}
+input[aria-readonly="true"]:focus,
+textarea[aria-readonly="true"]:focus {
+  border-color:var(--border);
+  box-shadow:none;
+}
+.iskg-readonly { cursor:default; }
+
 .iskg-frame-header {
   font-family:var(--font-display);
   font-size:10px; letter-spacing:2px;

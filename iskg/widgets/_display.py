@@ -126,10 +126,12 @@ class Label(Widget):
         elif anc == "w" or anc == "left":
             style += "text-align:left;"
         has_click = "click" in self._bindings or self._config_dict.get("command")
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
         if has_click:
             style += "cursor:pointer;"
-            return f'<span id="{self._id}" class="{cls}" style="{style}" onclick="iskg_bridge_event(\'{self._id}\',\'click\',\'\')">{escaped}</span>'
-        return f'<span id="{self._id}" class="{cls}" style="{style}">{escaped}</span>'
+            return f'<span id="{self._id}" class="{cls}" style="{style}"{attrs} onclick="iskg_bridge_event(\'{self._id}\',\'click\',\'\')">{escaped}</span>'
+        return f'<span id="{self._id}" class="{cls}" style="{style}"{attrs}>{escaped}</span>'
 
     def _var_updated(self, var: Any) -> None:
         if var is self._textvariable:
@@ -321,7 +323,9 @@ class LEDDisplay(Widget):
         font_size = max(12, height - 10)
         padt = (height - font_size) // 2
         lbl_html = f'<div class="iskg-led-label">{label}</div>' if label else ""
-        return f'''<div id="{self._id}" class="iskg-led-wrap" style="{style}">
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'''<div id="{self._id}" class="iskg-led-wrap" style="{style}"{attrs}>
   {lbl_html}
   <div class="iskg-led-digits iskg-led-{color}" style="font-size:{font_size}px;height:{height}px;line-height:{height - padt * 2}px;padding:{padt}px 8px;">
     {disp}
@@ -416,7 +420,9 @@ class IndicatorLED(Widget):
         on_cls = "iskg-indicator-on" if active else "iskg-indicator-off"
         shadow = f"0 0 {size}px {col}" if active else "none"
         lbl_html = f'<span class="iskg-indicator-label">{label}</span>' if label else ""
-        return f'''<div id="{self._id}" class="iskg-indicator" style="{style}">
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'''<div id="{self._id}" class="iskg-indicator" style="{style}"{attrs}>
   <span class="iskg-indicator-dot {on_cls}" style="width:{size}px;height:{size}px;background:{col};box-shadow:{shadow};"></span>
   {lbl_html}
 </div>'''
@@ -515,7 +521,9 @@ class RadialGauge(Widget):
             if label or units
             else ""
         )
-        return f'''<div id="{self._id}" class="iskg-gauge-wrap" style="{style}width:{size}px;">
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'''<div id="{self._id}" class="iskg-gauge-wrap" style="{style}width:{size}px;"{attrs}>
   <canvas id="{self._id}-cv" class="iskg-gauge-canvas" width="{size}" height="{size + 20}"></canvas>
   {lbl_html}
 </div>'''
@@ -704,7 +712,9 @@ class IconLabel(Widget):
                 icon_html = f'<span class="iskg-icon" style="width:{icon_size}px;height:{icon_size}px;">{icon}</span>'
             else:
                 icon_html = f'<span class="iskg-icon" style="font-size:{icon_size}px;width:{icon_size}px;height:{icon_size}px;">{icon}</span>'
-        return f'''<span id="{self._id}" class="iskg-iconlabel" style="{style}">
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'''<span id="{self._id}" class="iskg-iconlabel" style="{style}"{attrs}>
   {icon_html}
   <span class="iskg-iconlabel-text">{text}</span>
 </span>'''
@@ -795,7 +805,9 @@ class ImageBox(Widget):
             style += "cursor:pointer;"
         w = f"{width}px" if isinstance(width, int) else width
         h = f"{height}px" if isinstance(height, int) else height
-        return f'''<div id="{self._id}" class="iskg-imagebox" style="{style}width:{w};height:{h};">
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'''<div id="{self._id}" class="iskg-imagebox" style="{style}width:{w};height:{h};"{attrs}>
   <img src="{src}" style="object-fit:{fit};"/>
 </div>'''
 

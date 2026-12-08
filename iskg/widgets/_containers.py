@@ -46,9 +46,17 @@ class Frame(Widget):
     - ``height_mode`` (str): ``"flex"`` (wrapper uses ``flex:1``, needs
       ``container=True``), ``"percent"`` (wrapper uses ``height:100%``), or
       ``"auto"``. Default ``"flex"``.
+    - ``flat`` (bool): render the container *without* the theme chrome (no
+      border, background, shadow or the animated top line). Default ``False``.
+      Inherited by :class:`Box`, :class:`HBox`, :class:`VBox` and
+      :class:`ScrolledFrame`, so a plain layout row no longer needs
+      ``extra_css`` to strip the frame look. The default 6 px padding is
+      layout, not decoration: pass ``padding=0`` to remove it too.
     """
 
     _FIRST_POSITIONAL_AS_TEXT = True
+
+    _CLASS_TOGGLE_KEYS = {"flat": "iskg-frame-flat"}
 
     def __init__(
         self,
@@ -56,6 +64,7 @@ class Frame(Widget):
         parent: Widget | None = None,
         text: str = "",
         flex: bool = True,
+        flat: bool = False,
         **kwargs: Any,
     ) -> None:
         args, kwargs = self._swap_first_positional_str(args, kwargs)
@@ -63,13 +72,31 @@ class Frame(Widget):
             parent = args[0]
         if "text" in kwargs and text == "":
             text = kwargs.pop("text")
+        if "flat" in kwargs:
+            flat = bool(kwargs.pop("flat"))
         super().__init__(parent, **kwargs)
         self._config_dict["text"] = text
         self._config_dict["flex"] = flex
+        self._config_dict["flat"] = flat
         self._pack_layout = None
         self._grid_layout = None
         self._grid_column_weights: dict[int, tuple[float, int]] = {}
         self._grid_row_weights: dict[int, tuple[float, int]] = {}
+
+    @property
+    def flat(self) -> bool:
+        """Whether the container renders without the theme chrome.
+
+        Toggleable at runtime::
+
+            panel = Frame(text="Tools")
+            panel.flat = True   # same as panel.config(flat=True)
+        """
+        return bool(self._config_dict.get("flat", False))
+
+    @flat.setter
+    def flat(self, value: bool) -> None:
+        self._set_class_toggle("flat", bool(value))
 
     @property
     def text(self) -> str:
@@ -284,7 +311,15 @@ class Frame(Widget):
                 mw, mh = self._content_min_size()
                 style += f"display:flex;flex-direction:column;min-width:{mw}px;min-height:{mh}px;{h_fill}"
 
-        return f'''<div id="{self._id}" class="iskg-frame" style="{style}">
+        cls = "iskg-frame"
+        if self.flat:
+            cls += " iskg-frame-flat"
+        # State/ARIA/tabindex attributes: containers must be able to render
+        # as disabled (aria-disabled drives the dimmed + inert styling) and
+        # were the only widgets not emitting them at all.
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'''<div id="{self._id}" class="{cls}" style="{style}"{attrs}>
 {header}{children_html}</div>'''
 
 
@@ -350,7 +385,9 @@ class ScrolledFrame(Frame):
         children_html = "".join(
             child._render() for child in self._children if not child._destroyed
         )
-        return f'<div id="{self._id}" class="iskg-scrollframe" style="{style}">{header}{children_html}</div>'
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'<div id="{self._id}" class="iskg-scrollframe" style="{style}"{attrs}>{header}{children_html}</div>'
 
     def _render_js(self) -> str:
         if self._config_dict.get("_autoscroll"):
@@ -424,6 +461,8 @@ class PanedWindow(Widget):
         minsize = self._config_dict.get("_minsize", 30)
         sash_width = self._config_dict.get("_sash_width", 5)
         style = self._render_style()
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
         if self._get_cfg("fit", True) is False:
             style += "min-height:0;min-width:0;"
         else:
@@ -448,7 +487,7 @@ class PanedWindow(Widget):
 
         n = len(panes)
         if n == 0:
-            return f'<div id="{self._id}" class="iskg-panedwindow" style="{style}{flex_dir}display:flex;flex:1;"></div>'
+            return f'<div id="{self._id}" class="iskg-panedwindow" style="{style}{flex_dir}display:flex;flex:1;"{attrs}></div>'
 
         sash_pos = self._config_dict.get("_sash_pos", 0.5)
         children_html = ""
@@ -466,7 +505,7 @@ class PanedWindow(Widget):
             if idx < n - 1:
                 children_html += f'<div id="{self._id}-sash-{idx}" class="iskg-sash" style="{sash_cursor}{sash_style}background:var(--border);flex-shrink:0;"></div>'
 
-        return f'<div id="{self._id}" class="iskg-panedwindow" style="{style}{flex_dir}display:flex;flex:1;">{children_html}</div>'
+        return f'<div id="{self._id}" class="iskg-panedwindow" style="{style}{flex_dir}display:flex;flex:1;"{attrs}>{children_html}</div>'
 
     def _render_js(self) -> str:
         orient = self._config_dict.get("_orient", "horizontal")
@@ -639,7 +678,9 @@ class Separator(Widget):
         orient = self._config_dict.get("orient", "horizontal")
         cls = "iskg-vsep" if orient == "vertical" else "iskg-hsep"
         style = self._render_style()
-        return f'<hr class="{cls}" id="{self._id}" style="{style}"/>'
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'<hr class="{cls}" id="{self._id}" style="{style}"{attrs}/>'
 
 
 class Spacer(Widget):
@@ -668,7 +709,9 @@ class Spacer(Widget):
         w_s = (f"width:{_css_size(w)};" if _css_size(w) else "") if w else ""
         h_s = (f"height:{_css_size(h)};" if _css_size(h) else "") if h else ""
         e_s = "flex:1;min-height:0;min-width:0;" if exp else ""
-        return f'<div id="{self._id}" class="iskg-spacer" style="{style}{w_s}{h_s}{e_s}"></div>'
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'<div id="{self._id}" class="iskg-spacer" style="{style}{w_s}{h_s}{e_s}"{attrs}></div>'
 
 
 class ScrollBar(Widget):

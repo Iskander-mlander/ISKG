@@ -17,6 +17,16 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.53
+
+**Layout + estados** — se acabó el `extra_css` para deshacerse del marco y los estados por fin llegan al DOM:
+- **`Frame(flat=True)`** → contenedor sin borde, fondo, sombra ni línea animada; lo heredan `HBox`/`VBox`/`Box`/`ScrolledFrame`. Se alterna en caliente con `panel.flat = True`.
+- **`enabled` y `readonly` ya no se pisan**: dos flags independientes con `state` derivado (`disabled` > `readonly` > `normal`). Re-habilitar un Entry de solo lectura lo devuelve a solo lectura.
+- **`enabled=False` ya no dejaba `readonly=""` en el input** (seguía bloqueando el teclado): ahora los atributos se *borran* con `removeAttribute`.
+- **Los estilos de estado llegan al DOM**: `class="iskg-readonly"` se emitía como *segundo* atributo `class` (HTML se queda con el primero) → ahora `data-iskg-class`, fusionado en `classList` al cargar.
+- **Un contenedor deshabilitado se ve y es inerte**: `aria-disabled` en todos los contenedores, CSS `[aria-disabled="true"]` (atenúa + `pointer-events:none`) y los eventos se cortan en tres capas (CSS, `iskg_bridge_event`, `Widget._is_inert()`).
+- **Tests**: `test_states.py` + `test_js_states.py` (corre el JS emitido en Node); **1155 pasan (2 skip)**.
+
 ## What's new in 0.4.52
 
 **Puente de teclado** — verificado en ventana real con `xdotool`, no solo en headless:

@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.4.53] — 2026-12-08
+
+### Added — Layout
+
+- **Contenedor plano**: `Frame(flat=True)` renderiza sin el chrome del tema
+  (sin borde, fondo, sombra ni la línea animada de arriba). Lo heredan
+  `Box`/`HBox`/`VBox`/`ScrolledFrame`, así que una fila de layout ya no
+  necesita `extra_css` para deshacerse del marco. Se alterna en caliente con
+  `panel.flat = True` o `panel.config(flat=True)` (vía `_CLASS_TOGGLE_KEYS`,
+  que emite `iskg_add_class`/`iskg_remove_class`). El `padding` de 6 px se
+  conserva (es layout, no decoración): quítalo con `padding=0`.
+- **`disabled=` / `readonly=` en el constructor de cualquier widget**:
+  `Label(disabled=True)`, `Frame(disabled=True)`... antes solo existía
+  `state=`.
+
+### Fixed — Estados (disabled/readonly)
+
+- **`enabled = False` dejaba `readonly=""` en el DOM**: el setter emitía
+  `iskg_set_attr(id,"readonly","")`, y `setAttribute` con cadena vacía *crea*
+  el atributo — un Entry re-habilitado seguía bloqueando el teclado aunque
+  Python dijera `state == "normal"`. Ahora `iskg_set_readonly` y
+  `iskg_set_state` usan `removeAttribute`.
+- **`enabled` y `readonly` se pisaban entre sí**: `w.enabled = True` borraba
+  el flag `readonly` (y `w.readonly = True` el de `disabled`); `state` y los
+  flags podían discrepar. Ahora son dos flags **independientes** con `state`
+  derivado (`disabled` > `readonly` > `normal`): re-habilitar un Entry de solo
+  lectura lo devuelve a solo lectura.
+- **`config(disabled=...)` / `config(readonly=...)` no pasaban por la máquina
+  de estados**: se guardaban a mano y `state` se quedaba desincronizado.
+- **Atributo `class` duplicado en el HTML**: `_render_attrs` añadía
+  `class="iskg-readonly"` (o `iskg-invalid`) como *segundo* atributo `class`
+  de la etiqueta, y HTML se queda con el primero → **esos estilos nunca
+  llegaban al DOM**. Ahora viajan en `data-iskg-class` y el puente los
+  fusiona en `classList` al cargar y en `iskg_replace_widget`.
+- **Un contenedor deshabilitado no se veía ni era inerte**: `Frame`,
+  `ScrolledFrame`, `PanedWindow`, `Separator` y `Spacer` no emitían
+  `_render_attrs()` (sin `aria-disabled`, sin `tabindex`), y no existía CSS
+  genérico de deshabilitado. Ahora `[aria-disabled="true"]` atenúa y aplica
+  `pointer-events: none`, y los eventos de un árbol inerte se cortan en tres
+  capas: `iskg_bridge_event` (sube con `closest`), `Widget._is_inert()` en
+  `_handle_bridge_event` y el CSS.
+- **Widgets sin `_render_attrs()`** (Canvas, Knob, TimeSeriesGraph,
+  Sparkline, LEDDisplay, IndicatorLED, RadialGauge, IconLabel, ImageBox) no
+  podían reflejar su estado en el DOM.
+- **10 overrides duplicados** de `enabled`/`readonly` eliminados de
+  `_controls.py`/`_canvas.py`: idénticos al de la base pero con el setter
+  antiguo que pisaba el otro flag.
+
+### Tests
+
+- `tests/test_states.py` (39): flags independientes, HTML de estado (una
+  sola clase, `aria-*`, `data-iskg-class`), árbol inerte y contenedores
+  planos.
+- `tests/test_js_states.py` + `tests/js/scenario_states.js` (4): corre el JS
+  **emitido** en Node y verifica que los atributos se borran de verdad, que
+  `data-iskg-class` se fusiona y que un árbol inerte no emite eventos.
+- `tests/js/harness.js`: el stub de DOM ahora entiende `closest()` y
+  `querySelectorAll()` con selectores de atributo.
+- **1155 pasan (2 skip)**.
+
 ## [0.4.52] — 2026-12-07
 
 ### Fixed — Puente de teclado

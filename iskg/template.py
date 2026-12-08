@@ -108,6 +108,13 @@ BRIDGE_JS = """
 
     window.iskg_bridge_event = function(widgetId, eventName, eventData) {
         try {
+            // Un widget deshabilitado (o cualquiera bajo un contenedor
+            // deshabilitado) no emite eventos: el árbol inerte se corta aquí,
+            // en el lado DOM. Es la contraparte de Widget._is_inert() en
+            // Python, para lo que llegue por rutas que no pasan por el
+            // listener de mousedown (dispatch programático, dynamic JS...).
+            var src = document.getElementById(widgetId);
+            if (src && src.closest && src.closest('[aria-disabled="true"]')) return;
             var id = (Math.random() + '').substring(2);
             var params = [widgetId, eventName, eventData || ''];
             if (_iskg_bridge_ready) {
@@ -136,6 +143,38 @@ BRIDGE_JS = """
         if (el) el.innerHTML = html;
     };
 
+    // Los widgets emiten sus clases de estado (iskg-readonly, iskg-invalid)
+    // en data-iskg-class porque HTML conserva el *primer* atributo class de
+    // cada etiqueta: un segundo class="..." se descartaba en silencio, así que
+    // esos estilos nunca llegaban al DOM. Aquí se fusionan en la lista real.
+    window.iskg_merge_data_classes = function(root) {
+        var merge = function(el) {
+            if (!el || !el.getAttribute) return;
+            var extra = el.getAttribute('data-iskg-class');
+            if (extra === null) return;
+            var parts = extra.split(/\\s+/);
+            for (var i = 0; i < parts.length; i++) {
+                if (parts[i]) el.classList.add(parts[i]);
+            }
+            el.removeAttribute('data-iskg-class');
+        };
+        merge(root);
+        if (root && root.querySelectorAll) {
+            var list = root.querySelectorAll('[data-iskg-class]');
+            for (var i = 0; i < list.length; i++) merge(list[i]);
+        } else if (!root && document.querySelectorAll) {
+            var all = document.querySelectorAll('[data-iskg-class]');
+            for (var j = 0; j < all.length; j++) merge(all[j]);
+        }
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+            window.iskg_merge_data_classes(null);
+        });
+    } else {
+        window.iskg_merge_data_classes(null);
+    }
+
     // Replace a widget's outer element (by id) with fresh rendered HTML,
     // preserving the same id so subsequent JS bindings re-attach correctly.
     window.iskg_replace_widget = function(id, html) {
@@ -144,7 +183,10 @@ BRIDGE_JS = """
         var tmp = document.createElement('div');
         tmp.innerHTML = html;
         var neu = tmp.firstElementChild;
-        if (neu) el.replaceWith(neu);
+        if (neu) {
+            el.replaceWith(neu);
+            window.iskg_merge_data_classes(neu);
+        }
     };
 
     window.iskg_set_value = function(id, value) {
@@ -165,11 +207,55 @@ BRIDGE_JS = """
         if (el) el.setAttribute(attr, value);
     };
 
+    // Estado de un widget. Cada flag se aplica por separado (disabled y
+    // readonly son independientes en Python) y siempre con removeAttribute:
+    // setAttribute(attr, "") deja el atributo presente, y un input con
+    // readonly="" sigue bloqueando el teclado aunque Python diga "normal".
     window.iskg_set_enabled = function(id, enabled) {
         var el = document.getElementById(id);
-        if (el) {
-            el.disabled = !enabled;
-            el.classList.toggle('disabled', !enabled);
+        if (!el) return;
+        if (enabled) {
+            el.removeAttribute('disabled');
+            el.removeAttribute('aria-disabled');
+            if ('disabled' in el) {
+                try { el.disabled = false; } catch (e) {}
+            }
+        } else {
+            el.setAttribute('disabled', '');
+            el.setAttribute('aria-disabled', 'true');
+            if ('disabled' in el) {
+                try { el.disabled = true; } catch (e) {}
+            }
+        }
+        el.classList.toggle('disabled', !enabled);
+    };
+
+    window.iskg_set_readonly = function(id, ro) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (ro) {
+            el.setAttribute('readonly', '');
+            el.setAttribute('aria-readonly', 'true');
+            el.classList.add('iskg-readonly');
+        } else {
+            el.removeAttribute('readonly');
+            el.removeAttribute('aria-readonly');
+            el.classList.remove('iskg-readonly');
+        }
+    };
+
+    // Compuesto: "normal" | "disabled" | "readonly". Un widget deshabilitado
+    // conserva su flag readonly (re-habilitarlo lo restaura), igual que en
+    // Widget._set_state().
+    window.iskg_set_state = function(id, st) {
+        if (st === 'disabled') {
+            window.iskg_set_enabled(id, false);
+        } else if (st === 'readonly') {
+            window.iskg_set_enabled(id, true);
+            window.iskg_set_readonly(id, true);
+        } else {
+            window.iskg_set_enabled(id, true);
+            window.iskg_set_readonly(id, false);
         }
     };
 

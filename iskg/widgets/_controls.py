@@ -148,14 +148,6 @@ class Button(Widget):
             self._is_default_button = True
         self._sync()
 
-    @property
-    def enabled(self) -> bool:
-        return not self._config_dict.get("disabled", False)
-
-    @enabled.setter
-    def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
-
     def _handle_bridge_event(self, event_name: str, event_data: Any) -> None:
         # The base class already invokes the configured ``command`` callback
         # for "click", "change" and "drop" events; this override exists so
@@ -331,14 +323,6 @@ class Entry(Widget):
         self._sync()
 
     @property
-    def readonly(self) -> bool:
-        return self._config_dict.get("state") == "readonly"
-
-    @readonly.setter
-    def readonly(self, value: bool) -> None:
-        self._set_state("readonly" if value else "normal")
-
-    @property
     def show_clear(self) -> bool:
         return bool(self._config_dict.get("show_clear", False))
 
@@ -349,14 +333,6 @@ class Entry(Widget):
         else:
             self._config_dict.pop("show_clear", None)
         self._sync()
-
-    @property
-    def enabled(self) -> bool:
-        return not self._config_dict.get("disabled", False)
-
-    @enabled.setter
-    def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
 
     def _own_min_size(self) -> tuple[int, int]:
         w = ENTRY_WIDTH + (ENTRY_CLEAR_WIDTH if self._config_dict.get("show_clear") else 0)
@@ -518,14 +494,6 @@ class CheckBox(Widget):
         self._config_dict["text"] = str(value)
         self._sync()
 
-    @property
-    def enabled(self) -> bool:
-        return not self._config_dict.get("disabled", False)
-
-    @enabled.setter
-    def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
-
     def _var_updated(self, var: Any) -> None:
         if var is self._variable:
             self._config_dict["checked"] = var.get()
@@ -657,14 +625,6 @@ class RadioButton(Widget):
         if self._variable and bool(v):
             self._variable.set(self.value)
         self._sync()
-
-    @property
-    def enabled(self) -> bool:
-        return not self._config_dict.get("disabled", False)
-
-    @enabled.setter
-    def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
 
     def _var_updated(self, var: Any) -> None:
         if var is self._variable:
@@ -849,14 +809,6 @@ class ComboBox(Widget):
     @duplicates_policy.setter
     def duplicates_policy(self, value: str) -> None:
         self._config_dict["duplicates_policy"] = str(value)
-
-    @property
-    def enabled(self) -> bool:
-        return not self._config_dict.get("disabled", False)
-
-    @enabled.setter
-    def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
 
     def _var_updated(self, var: Any) -> None:
         if var is self._textvariable:
@@ -1225,14 +1177,6 @@ class Slider(Widget):
         self._config_dict["show-value"] = bool(v)
         self._sync()
 
-    @property
-    def enabled(self) -> bool:
-        return not self._config_dict.get("disabled", False)
-
-    @enabled.setter
-    def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
-
     def _render(self) -> str:
         lo = self._config_dict.get("from", 0)
         hi = self._config_dict.get("to", 100)
@@ -1409,14 +1353,6 @@ class SpinBox(Widget):
     def step(self, v: int) -> None:
         self._config_dict["step"] = max(1, int(v))
         self._sync()
-
-    @property
-    def enabled(self) -> bool:
-        return not self._config_dict.get("disabled", False)
-
-    @enabled.setter
-    def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
 
     def _render(self) -> str:
         val = self._config_dict.get("value", 0)
@@ -1597,14 +1533,6 @@ class ToggleSwitch(Widget):
     def text(self, value: str) -> None:
         self._config_dict["text"] = str(value)
         self._sync()
-
-    @property
-    def enabled(self) -> bool:
-        return not self._config_dict.get("disabled", False)
-
-    @enabled.setter
-    def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
 
     def _var_updated(self, var: Any) -> None:
         if var is self._variable:

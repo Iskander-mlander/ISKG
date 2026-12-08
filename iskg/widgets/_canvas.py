@@ -29,7 +29,9 @@ class Canvas(Widget):
         w = self._canvas_w
         h = self._canvas_h
         style = self._render_style()
-        return f'<canvas id="{self._id}" class="iskg-canvas" width="{w}" height="{h}" style="{style}"></canvas>'
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'<canvas id="{self._id}" class="iskg-canvas" width="{w}" height="{h}" style="{style}"{attrs}></canvas>'
 
     def _render_update_js(self) -> str:
         return self._render_rebuild_js()
@@ -242,21 +244,15 @@ class Knob(Widget):
         self._config_dict["color"] = str(v)
         self._sync()
 
-    @property
-    def enabled(self) -> bool:
-        return not self._config_dict.get("disabled", False)
-
-    @enabled.setter
-    def enabled(self, value: bool) -> None:
-        self._set_state("normal" if value else "disabled")
-
     def _render(self) -> str:
         size = self._get_cfg("size", 60)
         show_val = self._get_cfg("show-value", True)
         val = self._get_cfg("value", 0)
         style = self._render_style()
         val_html = f'<span class="iskg-knob-val">{val}</span>' if show_val else ""
-        return f'''<div id="{self._id}" class="iskg-knob-wrap" style="{style}width:{size}px;">
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'''<div id="{self._id}" class="iskg-knob-wrap" style="{style}width:{size}px;"{attrs}>
   <canvas id="{self._id}-cv" class="iskg-knob-canvas" width="{size}" height="{size}"></canvas>
   {val_html}
 </div>'''

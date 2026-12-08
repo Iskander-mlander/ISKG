@@ -1,6 +1,35 @@
 // ── minimal DOM stub ─────────────────────────────────────────────
 var listeners = Object.create(null);
 var elements = Object.create(null);
+
+// Attribute-selector helpers for closest()/querySelectorAll(). Accepts only
+// "[attr]" and '[attr="value"]'; anything else (class or compound selectors)
+// returns null/[] so existing scenarios keep their old behaviour.
+function parseAttrSel(sel) {
+  if (typeof sel !== "string") return null;
+  var m = /^\s*\[\s*([A-Za-z_:][-A-Za-z0-9_:.]*)\s*(?:=\s*"([^"]*)"|=\s*'([^']*)')?\s*\]\s*$/.exec(sel);
+  if (!m) return null;
+  var val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : undefined);
+  return [m[1], val];
+}
+function attrMatches(el, m) {
+  if (!el || !el.getAttribute) return false;
+  var v = el.getAttribute(m[0]);
+  if (v === null) return false;
+  return m[1] === undefined || v === m[1];
+}
+// The stub has no real hierarchy, so descendants are approximated by the flat
+// element registry (fine for these tests: ids are unique).
+function queryAllAttr(root, sel) {
+  var m = parseAttrSel(sel);
+  if (!m) return [];
+  var out = [];
+  if (root && attrMatches(root, m)) out.push(root);
+  for (var id in elements) {
+    if (elements[id] !== root && attrMatches(elements[id], m)) out.push(elements[id]);
+  }
+  return out;
+}
 function makeStyle() {
   var store = Object.create(null);
   return {
@@ -28,8 +57,23 @@ function makeEl(id, tagName) {
     click: function(){ if (this.onclick) this.onclick(); this._clicked = (this._clicked || 0) + 1; },
     appendChild: function(c){ this.children.push(c); return c; },
     removeChild: function(){}, remove: function(){},
-    querySelector: function(){ return null; }, querySelectorAll: function(){ return []; },
-    matches: function(){ return false; }, closest: function(){ return null; },
+    querySelector: function(){ return null; },
+    // Attribute selectors only ([attr] and [attr="value"]); class selectors
+    // keep returning [] like before. _parent is set by scenarios to model
+    // the real tree (elements here are created flat).
+    querySelectorAll: function(sel){ return queryAllAttr(this, sel, true); },
+    matches: function(){ return false; },
+    closest: function(sel){
+      var m = parseAttrSel(sel);
+      if (!m) return null;
+      var el = this;
+      while (el) {
+        if (el.getAttribute && el.getAttribute(m[0]) !== null &&
+            (m[1] === undefined || el.getAttribute(m[0]) === m[1])) return el;
+        el = el._parent || null;
+      }
+      return null;
+    },
     getBoundingClientRect: function(){ return {left:0, top:0, width:10, height:10}; },
     clientWidth: 800, clientHeight: 600, scrollHeight: 600, scrollTop: 0,
     insertBefore: function(c){ return c; }
@@ -46,7 +90,7 @@ global.document = {
   removeEventListener: function(t, fn){ if (listeners[t]) listeners[t] = listeners[t].filter(function(f){ return f !== fn; }); },
   getElementById: function(id){ return elements[id] || null; },
   querySelector: function(){ return null; },
-  querySelectorAll: function(){ return []; },
+  querySelectorAll: function(sel){ return queryAllAttr(null, sel); },
   createElement: function(tag){ return makeEl("", String(tag).toUpperCase()); }
 };
 global.getComputedStyle = function(){ return { getPropertyValue: function(){ return ""; } }; };

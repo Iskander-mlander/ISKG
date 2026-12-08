@@ -218,8 +218,14 @@ por capas:
    ``font_size``/``font_family``/``font_weight``, ``width``, ``height``,
    ``margin``, ``padding``, ``border_*``, ``opacity``, ``text_align``,
    ``flex``, ``gap``, etc.
-2. **Atributos** (``_render_attr_update_js``): ``disabled`` se refleja para
-   todos los widgets (``iskg_set_enabled``).
+2. **Atributos** (``_render_attr_update_js``): los flags de estado
+   ``disabled``/``readonly`` se reflejan para todos los widgets vía
+   ``iskg_set_enabled``/``iskg_set_readonly``. Ambos *borran* el atributo
+   cuando el flag se limpia (``setAttribute(attr, "")`` lo dejaría presente,
+   y un input con ``readonly=""`` sigue bloqueando el teclado). Las clases de
+   estado (``iskg-readonly``, ``iskg-invalid``) viajan en ``data-iskg-class``
+   y el puente las fusiona en ``classList`` al cargar: HTML se queda con el
+   primer ``class`` de la etiqueta.
 3. **Visibilidad**: el setter ``visible`` usa ``iskg_set_visible``.
 4. **Por widget** (``_render_update_js``): props semánticas — ``text``
    (Button/Entry/Label/Text/RichText/IconLabel/StatusBar), ``value``
