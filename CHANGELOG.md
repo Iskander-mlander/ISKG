@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.4.57] — 2026-12-08
+
+### Added — DnD HTML5 y gestos táctiles (bloque #13)
+
+- **`Widget.register_dnd(role)` / `unregister_dnd(role)`**: marca un widget
+  como source y/o target de HTML5 drag-and-drop. Un source recibe
+  ``draggable="true"`` en su HTML; un target recibe la clase CSS
+  ``iskg-drop-target``. Los eventos ``"drop"`` llegan con
+  ``{source, x, y, target}``. Se puede usar también via
+  ``widget.bind("drop", cb)`` o ``widget.bind("<<Drop>>", cb)``.
+- **`Widget.register_gesture(swipe=, pinch=, longpress=)` /
+  `unregister_gesture()`**: registra gestos táctiles (swipe, pinch,
+  longpress). Los eventos ``"swipe"`` (recibe ``direction``/``distance``/
+  ``duration``), ``"pinch"`` (recibe ``scale``) y ``"longpress"``
+  (recibe ``x``/``y``) llegan al handler del widget y a
+  ``app.bind_all`` observadores.
+- **JS del puente**: ``iskg_register_dnd``, ``iskg_unregister_dnd``,
+  ``iskg_register_gesture``, ``iskg_unregister_gesture`` y el handler
+  global de ``drop`` (antes se definía pero nunca se registraba en
+  ``document``). Los eventos de DnD y gestos están en
+  ``_NON_DEBOUNCED`` (acciones deliberadas, sin dedupe).
+- **Docs**: nueva referencia de helpers en `docs/bridge.rst` (secciones
+  DnD y gestos) + test de paridad runtime ↔ documentación.
+- **Tests**: `tests/test_dnd_gestures.py` (14) +
+  `tests/test_js_dnd_gestures.py`/`tests/js/scenario_dnd_gestures.js` (5,
+  corre el JS emitido en Node); **1231 pasan (2 skip)**.
+
 ## [0.4.56] — 2026-12-08
 
 ### Fixed — Sync texto↔DOM (bloque #12)

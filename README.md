@@ -17,6 +17,13 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.57
+
+**DnD HTML5 y gestos táctiles** — la app ya puede arrastrar-soltar y detectar gestos táctiles:
+- **`Widget.register_dnd(role)`**: marca un widget como source y/o target de DnD. Un source recibe `draggable="true"`; un target recibe la clase `iskg-drop-target`. Eventos `"drop"` con `{source, x, y, target}`.
+- **`Widget.register_gesture(swipe=, pinch=, longpress=)`**: detecta swipe, pinch y longpress táctiles. Eventos `"swipe"`, `"pinch"`, `"longpress"` con payloads ricos.
+- Ambos funcionan con `widget.bind()` y `app.bind_all()`. Los eventos están en `_NON_DEBOUNCED` (sin dedupe).
+
 ## What's new in 0.4.56
 
 **Sync texto↔DOM más robusto** — el dedup de `_sync()` ya no descarta una

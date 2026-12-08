@@ -439,6 +439,7 @@ class Widget:
         self._context_menu: Any = None
         self._context_show: bool = False
         self._dnd_target: bool = False
+        self._dnd_role: str = ""
         self._undo_stack: Any = None
         self._gestures: dict[str, Any] = {}
 
@@ -1316,23 +1317,25 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         return ""
 
     def _render_dnd_js(self) -> str:
-        """Return JS marking this widget as a drag/drop target, if bound."""
-        if self._drop_enabled():
-            return (
-                f'iskg_register_dnd("{self._id}","target");'
+        """Return JS registering this widget as a drag/drop source/target."""
+        role = self._dnd_role or ("target" if self._drop_enabled() else "")
+        if not role:
+            return ""
+        cls = ""
+        if role in ("target", "both"):
+            cls = (
                 f'(function(){{var el=document.getElementById("{self._id}");'
                 f'if(el)el.classList.add("iskg-drop-target");}})();'
             )
-        return ""
+        return f'iskg_register_dnd("{self._id}","{role}");{cls}'
 
     def _render_gesture_js(self) -> str:
         """Return JS registering touch gestures for this widget, if bound."""
-        gesture_events = {"swipe", "pinch", "longpress"}
-        if any(g in self._bindings for g in gesture_events):
-            import json as _json
+        if not self._gestures:
+            return ""
+        import json as _json
 
-            return f'iskg_register_gesture("{self._id}", {_json.dumps(self._gestures)});'
-        return ""
+        return f'iskg_register_gesture("{self._id}", {_json.dumps(self._gestures)});'
 
     def _drop_enabled(self) -> bool:
         return bool(
@@ -1377,6 +1380,11 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
                 self._eval_js(f'iskg_bind_contextmenu("{self._id}");')
             if event == "<<Drop>>":
                 self._dnd_target = True
+                self._dnd_role = "target"
+                self._eval_js(f'iskg_register_dnd("{self._id}","target");')
+            if event == "drop":
+                self._dnd_target = True
+                self._dnd_role = self._dnd_role or "target"
                 self._eval_js(f'iskg_register_dnd("{self._id}","target");')
             if event in ("swipe", "pinch", "longpress"):
                 self._gestures[event] = True
@@ -1435,11 +1443,101 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
                     self._eval_js(self._render_gesture_js())
                 elif event == "breakpoint":
                     self._eval_js(f'iskg_unregister_breakpoint_listener("{self._id}");')
-                elif event == "<<Drop>>":
+                elif event == "<<Drop>>" or event == "drop":
                     self._dnd_target = False
+                    self._dnd_role = ""
                     self._eval_js(f'iskg_unregister_dnd("{self._id}","target");')
                 elif event == "contextmenu":
                     self._eval_js(f'iskg_unbind_contextmenu("{self._id}");')
+
+    def register_dnd(self, role: str = "both") -> Widget:
+        """Register this widget as an HTML5 drag-and-drop source and/or target.
+
+        Args:
+            role: ``"source"`` (can be dragged), ``"target"`` (can receive
+                drops), or ``"both"``. When a widget is a source its element
+                gets ``draggable="true"``.
+
+        The widget emits ``"drop"`` events (receives ``{source, x, y,
+        target}``) when something is dropped on it.
+
+        :return: ``self``, for chaining.
+        """
+        if role not in ("source", "target", "both"):
+            raise ValueError(f"role must be 'source', 'target' or 'both', got {role!r}")
+        self._dnd_role = role
+        if role in ("source", "both"):
+            self._config_dict["draggable"] = True
+        if role in ("target", "both"):
+            self._dnd_target = True
+        if self._app and self._app._running:
+            self._eval_js(f'iskg_register_dnd("{self._id}","{role}");')
+            self._sync()
+        return self
+
+    def unregister_dnd(self, role: str = "both") -> Widget:
+        """Unregister this widget as a drag-and-drop source and/or target.
+
+        Args:
+            role: ``"source"``, ``"target"``, or ``"both"``.
+
+        :return: ``self``, for chaining.
+        """
+        if role not in ("source", "target", "both"):
+            raise ValueError(f"role must be 'source', 'target' or 'both', got {role!r}")
+        if self._dnd_role == role or role == "both":
+            self._dnd_role = ""
+        if role in ("source", "both"):
+            self._config_dict.pop("draggable", None)
+        if role in ("target", "both"):
+            self._dnd_target = False
+        if self._app and self._app._running:
+            self._eval_js(f'iskg_unregister_dnd("{self._id}","{role}");')
+            self._sync()
+        return self
+
+    def register_gesture(
+        self, swipe: bool = False, pinch: bool = False, longpress: int | None = None
+    ) -> Widget:
+        """Register touch gestures for this widget.
+
+        Args:
+            swipe: detect left/right/up/down swipes. The callback receives
+                ``{direction, distance, duration}``.
+            pinch: detect two-finger pinch. The callback receives ``{scale}``.
+            longpress: detect long press (ms). If ``None``, long-press is
+                disabled. The callback receives ``{x, y}``.
+
+        The widget emits ``"swipe"``, ``"pinch"`` and ``"longpress"`` events
+        accordingly.
+
+        :return: ``self``, for chaining.
+        """
+        if swipe:
+            self._gestures["swipe"] = True
+        else:
+            self._gestures.pop("swipe", None)
+        if pinch:
+            self._gestures["pinch"] = True
+        else:
+            self._gestures.pop("pinch", None)
+        if longpress is not None:
+            self._gestures["longpress"] = longpress
+        else:
+            self._gestures.pop("longpress", None)
+        if self._app and self._app._running:
+            self._eval_js(self._render_gesture_js())
+        return self
+
+    def unregister_gesture(self) -> Widget:
+        """Unregister all touch gestures for this widget.
+
+        :return: ``self``, for chaining.
+        """
+        self._gestures.clear()
+        if self._app and self._app._running:
+            self._eval_js(f'iskg_unregister_gesture("{self._id}");')
+        return self
 
     def set_menu(self, menu: Any = None, *, show: bool = True) -> None:
         """Attach a context (right-click) menu to this widget.

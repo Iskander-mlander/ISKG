@@ -127,6 +127,9 @@ class _JSAPI:
             "mousedown",
             "mouseup",
             "drop",
+            "swipe",
+            "pinch",
+            "longpress",
         }
     )
 

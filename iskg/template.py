@@ -576,6 +576,17 @@ BRIDGE_JS = """
         }
     };
 
+    window.iskg_unregister_gesture = function(id) {
+        var el = document.getElementById(id);
+        if (el && el._iskg_gesture_fns) {
+            for (var type in el._iskg_gesture_fns) {
+                var fn = el._iskg_gesture_fns[type];
+                if (fn) el.removeEventListener(type, fn, {passive: true});
+            }
+            delete el._iskg_gesture_fns;
+        }
+    };
+
     // Responsive breakpoints: notify Python on breakpoint change
     window._iskg_bp = { current: null, listeners: [] };
     window.iskg_register_breakpoint_listener = function(id) {
@@ -648,6 +659,10 @@ BRIDGE_JS = """
         if (h.dragover) {
             document.removeEventListener('dragover', h.dragover);
             h.dragover = null;
+        }
+        if (h.drop) {
+            document.removeEventListener('drop', h.drop);
+            h.drop = null;
         }
         if (h.drop) {
             document.removeEventListener('drop', h.drop);
@@ -853,6 +868,7 @@ BRIDGE_JS = """
         });
         iskg_bridge_event(el.id, 'drop', data);
     };
+    document.addEventListener('drop', window._iskg_global_handlers.drop);
 
     // Global (window-wide) key bindings, e.g. <Control-s>. Listens on
     // document so they fire regardless of which widget has focus.

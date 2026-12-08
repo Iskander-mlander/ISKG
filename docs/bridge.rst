@@ -224,6 +224,8 @@ Gestos (touch)
 - ``iskg_register_gesture(id, gestures)`` — ``swipe``/``pinch``/
   ``long-press`` con listeners ``touchstart/end/move/cancel``; reintenta
   hasta 500 ms si el widget aún no está montado.
+- ``iskg_unregister_gesture(id)`` — elimina los listeners de gestos de un
+  widget.
 
 Breakpoints (Responsive)
 ~~~~~~~~~~~~~~~~~~~~~~~~
