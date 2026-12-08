@@ -17,6 +17,17 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.55
+
+**Docs del puente JS** — la capa Python↔DOM hasta ahora solo documentada en código:
+- **Nueva página `docs/bridge.rst`**: estructura de página, punto de entrada
+  `iskg_bridge_event`, ids de evento (`iw<n>`, `__iskg_global__`,
+  `__iskg_focus__`, `__iskg_window__`) y los 42 helpers `iskg_*`
+  (teclado, temas, gestos, DnD, breakpoints, menú contextual, eventos de
+  ventana…), más debugging (`page_errors`, `dump_tree`, `execute_js`).
+- **Test de paridad** (`tests/test_docs_bridge.py`): el documento y el
+  runtime no pueden desincronizarse.
+
 ## What's new in 0.4.54
 
 **Eventos de ventana** — la última limitación grande de la auditoría: la app ya ve lo que pasa *fuera* de los widgets:

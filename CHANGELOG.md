@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.55] — 2026-12-08
+
+### Docs — El puente JS (bloque #11)
+
+- **Nueva página `docs/bridge.rst`**: referencia completa de la capa que
+  trafica eventos y actualizaciones entre Python y el DOM (antes solo
+  existía leyendo `iskg/template.py`): estructura de página con los tres
+  bloques `<script>`, el punto de entrada único
+  `iskg_bridge_event`, la tabla de ids de evento (`iw<n>`,
+  `__iskg_global__`, `__iskg_focus__`, `__iskg_window__`), los 42 helpers
+  `iskg_*` (puente/ciclo de vida, texto/estado, estilos/clases, foco,
+  teclado, temas, menú contextual, gestos, breakpoints, DnD, eventos de
+  ventana), helpers provistos por widgets y debugging
+  (`page_errors`, `dump_tree`, `execute_js`).
+- **Test de paridad**: `tests/test_docs_bridge.py` falla si un helper
+  definido en el runtime no está documentado o si se documenta uno que no
+  existe (6 comprobaciones).
+- `docs/index.rst`: `bridge` añadido al toctree (publicado por Sphinx).
+
 ## [0.4.54] — 2026-12-08
 
 ### Added — Eventos de ventana

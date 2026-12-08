@@ -21,6 +21,7 @@ just a Python process and a lightweight WebView.
    :caption: Contents:
 
    api
+   bridge
 
 Indices and tables
 ==================
