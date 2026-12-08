@@ -17,6 +17,16 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.56
+
+**Sync texto↔DOM más robusto** — el dedup de `_sync()` ya no descarta una
+re-sincronización legítima cuando el DOM cambió por fuera de Python:
+- **`Widget.force_sync()`**: invalida el dedup y fuerza la re-emisión del JS
+  aunque el valor sea idéntico al último sync. Escape hatch cuando el usuario
+  editó un widget externamente.
+- **Invalidación automática**: eventos `input`/`change` desde el DOM invalidan
+  `_last_sync_js`, así que restaurar el mismo valor desde Python se re-emite.
+
 ## What's new in 0.4.55
 
 **Docs del puente JS** — la capa Python↔DOM hasta ahora solo documentada en código:

@@ -1540,6 +1540,12 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
                 self._textvariable.set(str(event_data), _from_widget=self)
             if self._variable is not None and not getattr(self, "_variable_handled", False):
                 self._variable.set(event_data, _from_widget=self)
+            # El usuario modificó el widget desde el DOM: invalidar el
+            # dedup de _sync() para que el próximo sync se re-emita aunque
+            # el valor sea idéntico al último enviado por Python (de lo
+            # contrario, restaurar el mismo texto tras una edición externa
+            # sería silenciosamente descartado).
+            self._last_sync_js = ""
         if event_name in ("keypress", "keyrelease"):
             # One bridge event name per key *type*, so the payload is what
             # tells which of the widget's key bindings actually matched.
@@ -1617,6 +1623,26 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         if combined and combined != self._last_sync_js:
             self._last_sync_js = combined
             self._app._defer_sync(combined)
+
+    def force_sync(self) -> Widget:
+        """Forzar una re-sincronización del widget con el DOM.
+
+        Invalida el dedup interno de :meth:`_sync` (``_last_sync_js``) para
+        que el próximo envío JS se produzca aunque el valor sea idéntico al
+        del último sync. Útil cuando el DOM pudo haber cambiado por fuera de
+        Python (p. ej. el usuario escribió en un ``Entry`` y luego Python
+        quiere restaurar el mismo valor de ``text``): sin esto, el dedup
+        descartaría la emisión y el DOM seguiría con el valor del usuario.
+
+        No-op cuando la app no está corriendo o el widget está destruido.
+
+        :return: ``self``, para encadenar.
+        """
+        if self._destroyed or not (self._app and self._app._running):
+            return self
+        self._last_sync_js = ""
+        self._sync()
+        return self
 
     def _render(self) -> str:
         """Return the HTML string for this widget. Override in subclasses."""

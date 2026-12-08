@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.56] — 2026-12-08
+
+### Fixed — Sync texto↔DOM (bloque #12)
+
+- **`Widget._sync()` dedup podía descartar una re-sincronización legítima**: si el DOM
+  cambiaba por fuera de Python (usuario editando un `Entry`, por ejemplo) y Python
+  volvía a establecer el mismo valor de `text`/`value`, el dedup contra
+  `_last_sync_js` lo descartaba en silencio y el DOM se quedaba con el valor del
+  usuario.
+- **Nuevo `Widget.force_sync()`**: invalida el dedup interno (`_last_sync_js`) y
+  fuerza la re-emisión del JS aunque el valor sea idéntico al último sync.
+  Escape hatch complementario a `Widget.rerender()`. No-op cuando la app no está
+  corriendo o el widget está destruido.
+- **Invalidación automática del dedup en eventos del DOM**: `_handle_bridge_event`
+  ahora pone `_last_sync_js = ""` al recibir `input`/`change`, así que restaurar el
+  mismo valor desde Python tras una edición externa se re-emite correctamente.
+- **Tests**: `tests/test_sync_dedup.py` (6 comprobaciones: dedup, `force_sync`,
+  invalidación por evento DOM, no-op sin app); **1212 pasan (2 skip)**.
+
 ## [0.4.55] — 2026-12-08
 
 ### Docs — El puente JS (bloque #11)
