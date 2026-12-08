@@ -240,6 +240,60 @@ inicialización. Ver ``docs/PLAN_MEJORAS.md`` (roadmap, punto 3) para el
 contrato completo y los tests correspondientes.
 
 
+Events
+======
+
+Hay tres niveles de eventos, de más concreto a más general:
+
+1. **Por widget** — ``widget.bind(event, cb)`` (ver :class:`iskg.base.Widget`):
+   se adjunta a un solo widget, el callback reemplaza al anterior
+   (``unbind`` lo desliga). Es el nivel para ``click``, ``change``,
+   ``input``, ``keypress``... El payload es el del evento del widget.
+
+2. **De ventana** — ``app.bind(event, cb)`` (ver
+   :meth:`iskg.app.Application.bind`): dispara con independencia de qué
+   widget tenga foco o de si el cursor está sobre el chrome de la página.
+   Acepta atajos de tecla en sintaxis tkinter (``<Control-s>``,
+   ``<KeyRelease-Enter>``...; un mismo shortcut se *reemplaza*) y, desde
+   0.4.54, eventos de ventana: ``resize`` (alias ``<Configure>``),
+   ``focus``/``blur`` (foco nativo de la ventana), ``mousemove``,
+   ``mousedown``, ``mouseup``, ``click``, ``dblclick``, ``wheel`` (alias
+   ``<MouseWheel>``), ``focusin``/``focusout`` (qué widget ganó/perdió el
+   foco DOM). Los de ventana **acumulan** callbacks. Payloads: ``resize`` →
+   ``width``/``height``; ratón → ``x``/``y``/``button`` + ``widget`` (id del
+   widget más cercano al cursor, ``""`` sobre el chrome); ``wheel`` añade
+   ``deltaX``/``deltaY``; ``focusin``/``focusout`` → solo ``widget``;
+   ``focus``/``blur`` → vacío. Los listeners del lado JS se adjuntan bajo
+   demanda: sin bindings no hay tráfico al bridge, y ``mousemove`` se
+   coalesce a un evento por animation frame.
+
+   .. code-block:: python
+
+       @app.bind("<Configure>")
+       def on_resize(data):
+           print(data["width"], data["height"])
+
+       @app.bind("wheel")
+       def on_wheel(data):
+           print(data["deltaY"], data["widget"])
+
+3. **Observador global** — ``app.bind_all(event, cb)`` (ver
+   :meth:`iskg.app.Application.bind_all`): paridad con ``root.bind_all``
+   de Tk. Observa los eventos de *cualquier* widget (aunque no hayas hecho
+   ``widget.bind``), acumula callbacks y se ejecuta **después** del handler
+   del propio widget, con el estado ya actualizado. El payload añade
+   ``"widget"`` con el id del emisor (``{"widget": "iw3", ...}``). Solo
+   pasan los eventos que los widgets emiten de verdad: las fuentes pseudo
+   (atajos globales, eventos de ventana) se descartan — para ellas está
+   ``app.bind``. Útil para logging/telemetría sin tocar cada widget.
+
+   .. code-block:: python
+
+       @app.bind_all("click")
+       def log_click(data):
+           print(data["widget"], "clicked at", data.get("x"), data.get("y"))
+
+
 Debugging
 ---------
 

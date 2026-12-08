@@ -258,10 +258,17 @@ def test_global_shortcut_bind_and_dispatch():
     loop.stop()
 
 
-def test_global_shortcut_rejects_non_key_event():
+def test_bind_rejects_unknown_event():
+    """Ni tecla ni evento de ventana → error con pista hacia bind_all.
+
+    ``"click"`` era rechazado hasta 0.4.54; ahora es un evento de ventana
+    válido y se registra en ``_window_bindings``.
+    """
     app = Application("t")
-    with pytest.raises(ValueError):
-        app.bind("click", lambda d: None)
+    with pytest.raises(ValueError, match="bind_all"):
+        app.bind("mouseover", lambda d: None)
+    app.bind("click", lambda d: None)
+    assert "click" in app._window_bindings
 
 
 def test_global_shortcut_dispatch_json_string_payload():

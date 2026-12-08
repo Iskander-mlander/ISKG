@@ -110,17 +110,22 @@ class _JSAPI:
         {
             "click",
             "doubleclick",
+            "dblclick",
             "change",
             "submit",
             "select",
             "focus",
             "blur",
+            "focusin",
+            "focusout",
             "keypress",
             "keyrelease",
             "key",
             "global",
             "contextmenu",
             "contextcmd",
+            "mousedown",
+            "mouseup",
             "drop",
         }
     )
@@ -142,7 +147,10 @@ class _JSAPI:
             if handler is None:
                 _trace_record("event-unhandled", widget=widget_id, event=event_name)
                 return
-            handler(event_name, _decode_event_data(event_data_json))
+            decoded = _decode_event_data(event_data_json)
+            handler(event_name, decoded)
+            if self._app is not None:
+                self._app._dispatch_all_bindings(widget_id, event_name, decoded)
             return
         key = (widget_id, event_name)
         now = time.time()
@@ -163,13 +171,20 @@ class _JSAPI:
             self._last_event[key] = (now, event_data_json)
         handler = _HANDLERS.get(widget_id)
         if handler:
-            handler(event_name, _decode_event_data(event_data_json))
+            decoded = _decode_event_data(event_data_json)
+            handler(event_name, decoded)
+            if self._app is not None:
+                self._app._dispatch_all_bindings(widget_id, event_name, decoded)
         else:
             _trace_record("event-unhandled", widget=widget_id, event=event_name)
 
     # Host window set by Application.run(); lets JS resize a frameless
     # window (resize grip) since undecorated GTK windows have no handles.
     _window: Any = None
+    # Application whose bind_all() observers should receive widget events.
+    # Set by Application.__init__ (one window per process; tests create
+    # apps sequentially, so the newest one owns the dispatch).
+    _app: Any = None
 
     def resize(self, width: int, height: int) -> None:
         """Resize the host window from JS: ``pywebview.api.resize(w, h)``."""
@@ -243,6 +258,27 @@ class Application:
         app = Application(debug=True)
     """
 
+    # Window-level events accepted by ``bind()`` (plus the tkinter aliases
+    # in ``_WINDOW_EVENT_ALIASES``). JS attaches one lazy listener per
+    # bound name (see ``iskg_bind_window_event``); "mousemove" is coalesced
+    # to one event per animation frame on the JS side.
+    _WINDOW_EVENTS = frozenset(
+        {
+            "resize",
+            "focus",
+            "blur",
+            "mousemove",
+            "mousedown",
+            "mouseup",
+            "click",
+            "dblclick",
+            "wheel",
+            "focusin",
+            "focusout",
+        }
+    )
+    _WINDOW_EVENT_ALIASES = {"<Configure>": "resize", "<MouseWheel>": "wheel"}
+
     def __init__(
         self,
         title: str = "ISKG App",
@@ -303,6 +339,14 @@ class Application:
         self._sync_lock = threading.Lock()
         self._sync_batch_depth = 0
         self._global_key_bindings: list[dict[str, Any]] = []
+        # Window-level event bindings (resize/mousemove/wheel/...): event
+        # name -> callbacks. Unlike key shortcuts these ACCUMULATE, since
+        # several independent observers of "resize" is the common case.
+        self._window_bindings: dict[str, list[Callable]] = {}
+        # app.bind_all(): event name -> callbacks fired when ANY widget
+        # emits that event (observer semantics: runs after the widget's own
+        # handler, payload carries the emitting widget's id).
+        self._all_bindings: dict[str, list[Callable]] = {}
         self._timers: dict[str, Any] = {}
         # Single daemon worker that fires after-callbacks. Sharing one
         # thread (instead of one threading.Timer per callback) serialises
@@ -317,6 +361,10 @@ class Application:
         self._after_thread.start()
         _HANDLERS["__iskg_global__"] = self._handle_global_event
         _HANDLERS["__iskg_focus__"] = self._handle_focus_event
+        _HANDLERS["__iskg_window__"] = self._handle_window_event
+        # bind_all() observers live on the app, but on_event() runs on the
+        # _JSAPI singleton: point it at this (the newest) application.
+        _JSAPI_INSTANCE._app = self
         # Last widget that received keyboard focus (used for Tab traversal).
         self._focused_widget: Widget | None = None
         # Id of the default button activated by ``Enter`` (first wins).
@@ -422,40 +470,163 @@ class Application:
         return self
 
     def bind(self, event: str, callback: Callable | None = None) -> Callable:
-        """Bind a window-wide (global) keyboard shortcut.
+        """Bind a window-wide (global) keyboard shortcut or window event.
 
-        Unlike ``Widget.bind``, these shortcuts fire regardless of which
-        widget has focus. Uses the same tkinter-style syntax:
-        ``"<Control-s>"``, ``"<Alt-F4>"``, ``"<KeyRelease-a>"``, etc.
-        ``<KeyPress-*>`` bindings fire on ``keydown``, ``<KeyRelease-*>``
-        ones on ``keyup``; key names are matched with the tkinter → DOM
-        alias table (``Return``/``Esc``/``space``/``Prior``...).
-        Shortcuts that use Ctrl/Alt also call ``preventDefault()`` so the
-        host webview does not run its own action for the same combination.
-        Binding the same shortcut twice replaces the previous callback.
+        Two families are accepted:
 
-        The callback receives a dict with ``key``, ``code``, ``ctrl``,
-        ``alt``, ``shift``. May be used as a decorator::
+        * **Key events** (tkinter syntax): ``"<Control-s>"``, ``"<Alt-F4>"``,
+          ``"<KeyRelease-a>"``... They fire regardless of which widget has
+          focus. ``<KeyPress-*>`` bindings fire on ``keydown``,
+          ``<KeyRelease-*>`` ones on ``keyup``; key names are matched with
+          the tkinter → DOM alias table (``Return``/``Esc``/``space``/
+          ``Prior``...). Shortcuts that use Ctrl/Alt also call
+          ``preventDefault()`` so the host webview does not run its own
+          action for the same combination. Binding the same shortcut twice
+          replaces the previous callback. The callback receives a dict with
+          ``key``, ``code``, ``ctrl``, ``alt``, ``shift``.
+
+        * **Window events** (0.4.54): ``resize`` (alias ``<Configure>``),
+          ``focus``/``blur`` (the native window gains/loses focus),
+          ``mousemove``, ``mousedown``, ``mouseup``, ``click``,
+          ``dblclick``, ``wheel`` (alias ``<MouseWheel>``), ``focusin``/
+          ``focusout`` (which widget got/lost DOM focus). They fire for
+          activity anywhere in the window, even over page chrome.
+          Payloads: ``resize`` → ``width``/``height``; mouse events →
+          ``x``/``y``/``button`` plus ``widget`` (nearest widget id, ``""``
+          over chrome); ``wheel`` adds ``deltaX``/``deltaY``; ``focusin``/
+          ``focusout`` carry only ``widget``; ``focus``/``blur`` are empty.
+          Unlike key shortcuts these callbacks **accumulate**: every
+          callback bound to the same event fires. ``mousemove`` is
+          coalesced on the JS side to one event per animation frame, and
+          events nobody bound never reach the bridge (listeners attach
+          lazily on first enable).
+
+        May be used as a decorator::
 
             @app.bind("<Control-s>")
             def on_save(data):
                 ...
+
+            @app.bind("<Configure>")
+            def on_resize(data):
+                print(data["width"], data["height"])
         """
         if callback is None:
 
             def deco(fn: Callable) -> Callable:
-                self._register_global_key(event, fn)
+                self.bind(event, fn)
                 return fn
 
             return deco
+        name = self._normalize_window_event(event)
+        if name is not None:
+            self._register_window_event(name, callback)
+            return callback
         self._register_global_key(event, callback)
         return callback
+
+    @classmethod
+    def _normalize_window_event(cls, event: str) -> str | None:
+        """Map an event spec to a canonical window event name, or ``None``."""
+        name = cls._WINDOW_EVENT_ALIASES.get(event, event)
+        return name if name in cls._WINDOW_EVENTS else None
+
+    def _register_window_event(self, name: str, callback: Callable) -> None:
+        self._window_bindings.setdefault(name, []).append(callback)
+        if self._running and self._window:
+            self._eval_js(f'iskg_bind_window_event("{name}",1);')
+
+    def _render_window_events_js(self) -> str:
+        """JS enabling the window events bound before ``run()``."""
+        return "".join(f'iskg_bind_window_event("{name}",1);\n' for name in self._window_bindings)
+
+    def _handle_window_event(self, event_name: str, event_data: Any) -> str | None:
+        """Dispatch a window-level event to every callback bound to it."""
+        data: Any = event_data
+        if isinstance(data, str):
+            # JS JSON.stringify's the payload; unwrap leniently like
+            # _handle_global_event in case the bridge hands it over encoded.
+            try:
+                data = json.loads(data)
+            except ValueError:
+                data = None
+        if data is None:
+            data = {}
+        if not isinstance(data, dict):
+            data = {"data": data}
+        for cb in list(self._window_bindings.get(event_name, ())):
+            cb(dict(data))
+        return None
+
+    def bind_all(self, event: str, callback: Callable | None = None) -> Callable:
+        """Fire ``callback`` when ANY widget emits ``event`` (Tk parity).
+
+        Unlike :meth:`iskg.base.Widget.bind` — which attaches to a single
+        widget and replaces the previous callback — this is an
+        application-level *observer*: every widget event of that name passes
+        through here, including events you never bound individually.
+        Callbacks accumulate (several observers can watch the same event)
+        and run AFTER the widget's own handler, so widget state is already
+        updated when they see it.
+
+        The payload is the widget's event data as a dict with the emitting
+        widget's id added under ``"widget"`` (``{"widget": "iw3", ...}``);
+        empty payloads become ``{"widget": "iw3"}`` and non-dict payloads
+        become ``{"widget": "iw3", "data": ...}``.
+
+        Only events the widgets actually emit reach the callback (same rule
+        as ``Widget.bind``): ``"click"``, ``"change"``, ``"input"``,
+        ``"keypress"``... Bridge-debounced events (identical payload within
+        50 ms) are not delivered twice. Pseudo sources (global shortcuts,
+        window events) are excluded — use ``app.bind`` for those.
+
+        May be used as a decorator::
+
+            @app.bind_all("click")
+            def log_click(data):
+                print(data["widget"], "clicked at", data.get("x"), data.get("y"))
+        """
+        if callback is None:
+
+            def deco(fn: Callable) -> Callable:
+                self.bind_all(event, fn)
+                return fn
+
+            return deco
+        if Widget._parse_key_event(event) is not None:
+            raise ValueError(
+                f"{event!r} is a key event; global key shortcuts belong to "
+                f"app.bind(). bind_all() taps the events widgets emit."
+            )
+        if not isinstance(event, str) or not event.strip():
+            raise ValueError("bind_all() needs a non-empty event name")
+        self._all_bindings.setdefault(event, []).append(callback)
+        return callback
+
+    def _dispatch_all_bindings(self, widget_id: str, event_name: str, data: Any) -> None:
+        """Run the app-level observers registered via :meth:`bind_all`."""
+        cbs = self._all_bindings.get(event_name)
+        if not cbs or widget_id.startswith("__iskg_"):
+            return
+        if isinstance(data, dict):
+            payload: dict[str, Any] = dict(data)
+            payload["widget"] = widget_id
+        elif data is None or data == "":
+            payload = {"widget": widget_id}
+        else:
+            payload = {"widget": widget_id, "data": data}
+        for cb in list(cbs):
+            cb(payload)
 
     def _register_global_key(self, event: str, callback: Callable) -> None:
         parsed = Widget._parse_key_event(event)
         if parsed is None:
             raise ValueError(
-                f"{event!r} is not a key event; global bindings accept key events only"
+                f"{event!r} is not a supported event; app.bind accepts key "
+                f"events (<Control-s>, <KeyPress-a>, ...) and window events "
+                f"({', '.join(sorted(self._WINDOW_EVENTS))}; aliases "
+                f"<Configure>/<MouseWheel>). To observe the events widgets "
+                f"emit, use app.bind_all()."
             )
         entry = dict(parsed)
         entry["cb"] = callback
@@ -936,7 +1107,7 @@ class Application:
         return th
 
     def _build_html(self, extra_js: str = "") -> str:
-        extra_js = self._render_global_keys_js() + extra_js
+        extra_js = self._render_global_keys_js() + self._render_window_events_js() + extra_js
         html = build_html(
             self._root_widgets,
             IFAZ_CSS,

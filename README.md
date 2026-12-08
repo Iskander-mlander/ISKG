@@ -17,6 +17,15 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.54
+
+**Eventos de ventana** — la última limitación grande de la auditoría: la app ya ve lo que pasa *fuera* de los widgets:
+- **`app.bind` acepta eventos de ventana**: `resize` (`<Configure>`), `mousemove`, `mousedown`/`mouseup`, `click`/`dblclick`, `wheel` (`<MouseWheel>`), `focus`/`blur` (foco nativo) y `focusin`/`focusout` (qué widget ganó el foco). Antes cualquier nombre no-tecla moría con `ValueError`.
+- **Payloads ricos**: `resize` → `width`/`height`; ratón → `x`/`y`/`button` + `widget` (el widget más cercano al cursor, `""` sobre el chrome); `wheel` añade `deltaX`/`deltaY`. Los callbacks **acumulan**: varios observadores del mismo evento conviven.
+- **Cero coste si no lo usas**: los listeners JS solo se adjuntan para lo enlazado, y `mousemove` se coalesce a un evento por animation frame en el lado JS.
+- **`app.bind_all(event, cb)`** (paridad con Tk): observador de los eventos de *cualquier* widget, corre después del handler del widget y el payload lleva `"widget"` con el id del emisor. Ideal para logging/telemetría sin tocar cada widget.
+- **Tests**: `test_window_events.py` + `test_js_window_events.py` (corre el JS emitido en Node); **1200 pasan (2 skip)**.
+
 ## What's new in 0.4.53
 
 **Layout + estados** — se acabó el `extra_css` para deshacerse del marco y los estados por fin llegan al DOM:

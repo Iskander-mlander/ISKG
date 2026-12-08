@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.4.54] — 2026-12-08
+
+### Added — Eventos de ventana
+
+- **`app.bind` acepta eventos de ventana** además de atajos de tecla:
+  `resize` (alias `<Configure>`), `focus`/`blur` (el foco nativo de la
+  ventana), `mousemove`, `mousedown`, `mouseup`, `click`, `dblclick`,
+  `wheel` (alias `<MouseWheel>`), `focusin`/`focusout` (qué widget ganó o
+  perdió el foco DOM). Antes cualquier nombre no-tecla lanzaba
+  `ValueError: ...global bindings accept key events only`. Payloads:
+  `resize` → `width`/`height`; ratón → `x`/`y`/`button` + `widget` (id del
+  widget más cercano, `""` sobre el chrome de la página); `wheel` añade
+  `deltaX`/`deltaY`; `focusin`/`focusout` solo `widget`; `focus`/`blur`
+  vacío. A diferencia de los atajos de tecla, los callbacks **acumulan**
+  (varios observadores de `resize` es lo normal). Verificado en ventana
+  real con `xdotool` (redimensionar, mover el ratón, scroll, clicks).
+- **Los listeners JS se adjuntan bajo demanda**: `iskg_bind_window_event(nombre,1)`
+  solo se emite para lo enlazado (al construir la página y en caliente si
+  se liga con la app corriendo); un binding de `mousemove` se coalesce en
+  el lado JS a un evento por animation frame. Ningún binding → cero
+  tráfico al bridge.
+- **`app.bind_all(event, cb)`**: observador a nivel de aplicación de los
+  eventos que emiten los widgets (paridad con `root.bind_all` de Tk).
+  Acumula callbacks, se ejecuta **después** del handler del propio widget
+  (el estado ya está actualizado) y el payload lleva el id del emisor bajo
+  `"widget"`. Solo ven los eventos que los widgets emiten de verdad (se
+  descartan las fuentes pseudo `__iskg_global__`/`__iskg_window__`); los
+  debounced por el bridge no se entregan dos veces.
+- **`app.bind` con nombre desconocido** ahora sugiere `bind_all()` en el
+  `ValueError` en lugar de decir "global bindings accept key events only".
+- **Tests**: `test_window_events.py` (enrutado, aliases, HTML de
+  habilitación, `bind_all`) + `test_js_window_events.py` (corre el JS
+  emitido en Node: gating, payloads, `iskg_owner_widget`);
+  **1200 pasan (2 skip)**.
+
+### Fixed — Restos de 0.4.53
+
+- **`Responsive` y `MessageDialog` no emitían `_render_attrs()`**: sus
+  raíces (el div y el overlay del modal) se quedaban sin las clases de
+  estado ni `aria-disabled`, así que un `Responsive` deshabilitado no se
+  atenuaba y su árbol no se volvía inerte. `Tooltip` no aplica (no
+  renderiza elemento propio).
+
 ## [0.4.53] — 2026-12-08
 
 ### Added — Layout

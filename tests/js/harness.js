@@ -123,7 +123,10 @@ global.__mkEv = function(props){
 // ── extras tolerados ────────────────────────────────────────────
 global.addEventListener = function(t, fn){ (listeners[t] = listeners[t] || []).push(fn); };
 global.removeEventListener = function(t, fn){ if (listeners[t]) listeners[t] = listeners[t].filter(function(f){ return f !== fn; }); };
-global.requestAnimationFrame = function(){ return 0; };
+// rAF runs the callback synchronously so scenarios can observe coalesced
+// emissions (mousemove) without a real frame loop; nothing in the runtime
+// re-queues rAF from inside its own callback.
+global.requestAnimationFrame = function(cb){ if (typeof cb === "function") cb(0); return 0; };
 global.cancelAnimationFrame = function(){};
 global.localStorage = { getItem: function(){ return null; }, setItem: function(){}, removeItem: function(){} };
 global.CSS = { supports: function(){ return false; } };

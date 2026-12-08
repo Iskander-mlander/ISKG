@@ -82,7 +82,9 @@ class MessageDialog(Widget):
             f"<button class=\"iskg-btn\" onclick=\"(function(btn){{var el=document.getElementById('{bid}-ov');if(el)el.remove();iskg_bridge_event('{bid}','result',btn.textContent);}})(this)\">{self._escape(b)}</button>"
             for b in buttons
         )
-        return f'''<div id="{self._id}-ov" class="iskg-msgbox-overlay">
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
+        return f'''<div id="{self._id}-ov" class="iskg-msgbox-overlay"{attrs}>
   <div class="iskg-msgbox">
     <div class="iskg-msgbox-title">{title}</div>
     <div class="iskg-msgbox-text">{text}</div>

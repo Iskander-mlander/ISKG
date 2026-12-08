@@ -900,6 +900,101 @@ BRIDGE_JS = """
         }
         return true;
     };
+
+    // ── Window-level events (0.4.54) ─────────────────────────────────────
+    // app.bind("resize"|"mousemove"|"wheel"|...) subscribes at the
+    // application level (Tk's root-window bindings). Python renders
+    // iskg_bind_window_event(<name>, 1) for every binding when the page is
+    // built, and again when a binding is added while running. Listeners
+    // attach lazily on the first enable, so a page with no window bindings
+    // generates no bridge traffic at all.
+    window._iskg_window_events = window._iskg_window_events || {};
+    window._iskg_window_handlers = window._iskg_window_handlers || {};
+    window._iskg_win_evt_defs = {
+        resize:    { t: "window", d: "resize" },
+        focus:     { t: "window", d: "focus" },
+        blur:      { t: "window", d: "blur" },
+        mousemove: { t: "document", d: "mousemove", raf: true },
+        mousedown: { t: "document", d: "mousedown" },
+        mouseup:   { t: "document", d: "mouseup" },
+        click:     { t: "document", d: "click" },
+        dblclick:  { t: "document", d: "dblclick" },
+        wheel:     { t: "document", d: "wheel", passive: true },
+        focusin:   { t: "document", d: "focusin" },
+        focusout:  { t: "document", d: "focusout" }
+    };
+    // Nearest widget ancestor of an element (widget ids are "iw<n>",
+    // optionally carrying an inner-node suffix like "-cv"). Returns "" when
+    // the pointer is over page chrome (title, scrollbar, plain div...).
+    window.iskg_owner_widget = function(el) {
+        while (el) {
+            var m = /^iw\\d+/.exec(el.id || "");
+            if (m) return m[0];
+            el = el.parentElement || null;
+        }
+        return "";
+    };
+    window.iskg_win_evt_payload = function(name, e) {
+        e = e || {};
+        var w = window.iskg_owner_widget(e.target);
+        switch (name) {
+            case "resize":
+                return { width: window.innerWidth || 0, height: window.innerHeight || 0 };
+            case "focus":
+            case "blur":
+                return {};
+            case "mousemove":
+                return { x: e.clientX || 0, y: e.clientY || 0 };
+            case "wheel":
+                return { x: e.clientX || 0, y: e.clientY || 0,
+                         deltaX: e.deltaX || 0, deltaY: e.deltaY || 0, widget: w };
+            case "focusin":
+            case "focusout":
+                return { widget: w };
+            default:
+                // mousedown / mouseup / click / dblclick
+                return { x: e.clientX || 0, y: e.clientY || 0,
+                         button: e.button || 0, widget: w };
+        }
+    };
+    window.iskg_emit_window_event = function(name, data) {
+        if (!window._iskg_window_events[name]) return;
+        iskg_bridge_event("__iskg_window__", name, JSON.stringify(data));
+    };
+    window.iskg_bind_window_event = function(name, on) {
+        var def = window._iskg_win_evt_defs[name];
+        if (!def) return false;
+        if (on) window._iskg_window_events[name] = true;
+        else delete window._iskg_window_events[name];
+        if (!on || window._iskg_window_handlers[name]) return true;
+        var handler;
+        if (def.raf) {
+            // mousemove fires faster than the bridge should carry: coalesce
+            // to at most one event per animation frame (latest position
+            // wins). The harness runs rAF synchronously, so tests still see
+            // one emission per dispatched event.
+            var latest = null, scheduled = false;
+            handler = function(e) {
+                latest = e;
+                if (scheduled) return;
+                scheduled = true;
+                requestAnimationFrame(function() {
+                    scheduled = false;
+                    var ev = latest;
+                    latest = null;
+                    if (ev) window.iskg_emit_window_event(name, window.iskg_win_evt_payload(name, ev));
+                });
+            };
+        } else {
+            handler = function(e) {
+                window.iskg_emit_window_event(name, window.iskg_win_evt_payload(name, e));
+            };
+        }
+        window._iskg_window_handlers[name] = handler;
+        var target = def.t === "window" ? window : document;
+        target.addEventListener(def.d, handler, def.passive ? { passive: true } : undefined);
+        return true;
+    };
 })();
 """
 

@@ -219,10 +219,14 @@ class Responsive(Widget):
         show = self._visible
         if self._current_bp is not None:
             show = self._should_show(self._current_bp)
+        attrs = self._render_attrs()
+        attrs = f" {attrs}" if attrs else ""
         if not show:
-            return f'<div id="{self._id}" class="iskg-responsive" style="display:none;"></div>'
+            return (
+                f'<div id="{self._id}" class="iskg-responsive" style="display:none;"{attrs}></div>'
+            )
         body = self._child._render() if self._child is not None else ""
-        return f'<div id="{self._id}" class="iskg-responsive">{body}</div>'
+        return f'<div id="{self._id}" class="iskg-responsive"{attrs}>{body}</div>'
 
     def _render_js(self) -> str:
         return f'iskg_register_breakpoint_listener("{self._id}");'
