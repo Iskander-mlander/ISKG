@@ -510,8 +510,8 @@ class Widget:
             return self._parent.app
         return None
 
-    def add(self, child: Widget, *, expand: bool = False) -> None:
-        """Add a child widget to this widget's children list.
+    def add(self, child: Widget, *, expand: bool = False) -> Widget:
+        """Add a child widget to this widget's children list and return it.
 
         If the child is already present, this is a no-op — except that
         ``expand`` is still applied, so ``container.add(child, expand=True)``
@@ -528,13 +528,18 @@ class Widget:
                 stacks its children at their natural size and there is no
                 way to ask for more (iskg-fix.md, defectos #1 y #2).
 
+        Returns:
+            The *child*, so calls can be chained — the same contract as
+            ``Box.add()`` and ``Application.add()`` (iskg-fix.md, defecto
+            #10).
+
         With a live window the container's subtree is re-rendered so the new
         child actually shows up in the DOM (iskg-fix.md, defecto #4).
         """
         if expand:
             self._apply_expand(child)
         if child in self._children:
-            return
+            return child
         child._parent = self
         self._children.append(child)
         app = self.app
@@ -548,6 +553,7 @@ class Widget:
                     _HANDLERS[w._id] = w._handle_bridge_event
         if not child._destroyed:
             self._remount_subtree()
+        return child
 
     def _apply_expand(self, child: Widget) -> None:
         """Lay *child* out to fill this container's extra space.

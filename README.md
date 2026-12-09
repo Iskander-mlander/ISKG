@@ -17,6 +17,12 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.65
+
+**`add()` devuelve el hijo en todos los contenedores** — contrato único para encadenar:
+- **`Widget.add(child)` ahora devuelve `child`** (antes `None`): `lbl = frame.add(Label(...))` y `parent.add(a).add(b)` funcionan igual en `Frame`, `VBox`, `TreeView`… como ya hacían `Box.add()` y `Application.add()`.
+- El caso idempotente (hijo ya presente) también devuelve el hijo.
+
 ## What's new in 0.4.64
 
 **`after()` unificado** — mismos tipos y misma cancelación en widget y aplicación:

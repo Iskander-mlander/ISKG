@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..base import _LAYOUT_STACK, PadValue
+from ..base import _LAYOUT_STACK, PadValue, Widget
 from ._containers import Frame, Separator, Spacer
 from ._controls import Button, ComboBox, Entry
 from ._data import TreeView
@@ -72,7 +72,7 @@ class Box(Frame):
         fill=None,
         expand: bool = False,
         **kwargs: Any,
-    ) -> Any:
+    ) -> Widget:
         if child not in self._children:
             super().add(child)
         side = "left" if self._box_dir == "horizontal" else "top"

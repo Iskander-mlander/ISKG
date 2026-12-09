@@ -1,4 +1,15 @@
-from iskg import Frame, Label, Notebook, PanedWindow, ScrollBar, ScrolledFrame, Separator, Spacer
+from iskg import (
+    Box,
+    Frame,
+    Label,
+    Modal,
+    Notebook,
+    PanedWindow,
+    ScrollBar,
+    ScrolledFrame,
+    Separator,
+    Spacer,
+)
 
 
 class TestFrame:
@@ -264,3 +275,22 @@ class TestPanedWindow:
         pw = PanedWindow()
         html = pw._render()
         assert 'class="iskg-panedwindow"' in html
+
+
+class TestAddReturnsChild:
+    """iskg-fix.md #10: todos los ``add()`` de contenedores devuelven el hijo."""
+
+    def test_frame_returns_child(self):
+        f = Frame()
+        lbl = Label(text="x")
+        assert f.add(lbl) is lbl
+
+    def test_box_returns_child(self):
+        b = Box()
+        lbl = Label(text="x")
+        assert b.add(lbl) is lbl
+
+    def test_modal_returns_child(self):
+        m = Modal(title="t")
+        lbl = Label(text="x")
+        assert m.add(lbl) is lbl

@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.65] — 2026-12-09
+
+### Changed — `Widget.add()` devuelve el hijo (iskg-fix.md #10)
+
+- **`Widget.add(child, *, expand=False)` ahora devuelve `child`** en lugar
+  de `None`: mismo contrato que `Box.add()`, `Application.add()` y
+  `Modal.add()`, así que `parent.add(a).add(b)` encadena y
+  `lbl = frame.add(Label(...))` funciona en cualquier contenedor (antes
+  solo en `Box`). El caso idempotente (hijo ya presente) también devuelve
+  el hijo.
+- `TreeView.add(widget)` lo hereda (delega en `Widget.add`).
+- **Docs**: docstring de `Widget.add` con la sección *Returns*.
+- **Tests**: `tests/test_base.py` (+3 — retorno, idempotente, encadenado)
+  y `tests/test_widgets_containers.py::TestAddReturnsChild` (+3 — paridad
+  Frame/Box/Modal); **1293 pasan (3 skip)**.
+
 ## [0.4.64] — 2026-12-09
 
 ### Fixed / Changed — `after()` unificado entre `Widget` y `Application` (iskg-fix.md #13)

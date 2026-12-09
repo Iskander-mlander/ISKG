@@ -187,6 +187,27 @@ class TestAddRemove:
         parent.add(child)  # second add — no-op
         assert len(parent._children) == 1
 
+    def test_add_returns_the_child(self):
+        """iskg-fix.md #10: ``Widget.add`` devuelve el hijo, como ``Box.add``."""
+        parent = _ConcreteWidget()
+        child = _ConcreteWidget()
+        assert parent.add(child) is child
+
+    def test_add_returns_the_child_when_already_present(self):
+        parent = _ConcreteWidget()
+        child = _ConcreteWidget()
+        parent.add(child)
+        assert parent.add(child) is child  # no-op, pero el contrato se mantiene
+
+    def test_add_chains(self):
+        """Encadenamiento: ``parent.add(a).add(b)`` añade b dentro de a."""
+        parent = _ConcreteWidget()
+        a = _ConcreteWidget()
+        b = _ConcreteWidget()
+        parent.add(a).add(b)
+        assert a in parent._children
+        assert b in a._children
+
     def test_add_with_app_registers_handler(self):
         parent = _ConcreteWidget()
         parent._app = Mock()
