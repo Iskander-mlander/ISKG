@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from iskg import Application, Button, Slider
-from iskg.base import Widget, _new_id, _validate_css_value
+from iskg.base import _KNOWN_BRIDGE_EVENTS, Widget, _new_id, _validate_css_value
 
 # ── Helper: concrete widget for testing ─────────────────────────────
 
@@ -1074,6 +1074,97 @@ class TestBindUnbind:
         w.bind("<KeyPress-a>", Mock())
         js = w._render_key_bindings_js()
         assert "iskg_bind_key" in js
+
+
+# ── bind() con eventos que nadie emite (limitación conocida #1) ──────
+
+
+class TestBindUnknownEvent:
+    def test_mouseover_warns(self):
+        """El caso del docstring: mouseover no lo emite ningún widget."""
+        w = _ConcreteWidget()
+        with pytest.warns(UserWarning, match="mouseover.*never fire"):
+            w.bind("mouseover", Mock())
+
+    def test_typo_warns_with_suggestion(self):
+        w = _ConcreteWidget()
+        with pytest.warns(UserWarning, match="did you mean 'click'"):
+            w.bind("clik", Mock())
+
+    def test_warning_but_callback_still_registers(self):
+        """El warning no cambia el comportamiento: el callback queda."""
+        w = _ConcreteWidget()
+        cb = Mock()
+        with pytest.warns(UserWarning):
+            w.bind("mouseover", cb)
+        assert w._bindings["mouseover"] is cb
+
+    def test_known_event_does_not_warn(self):
+        w = _ConcreteWidget()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            w.bind("click", Mock())
+
+    @pytest.mark.parametrize(
+        "event",
+        [
+            "<KeyPress-a>",  # key events: rama aparte de _parse_key_event
+            "<<Custom>>",  # virtual: se emite desde JS del usuario
+            "swipe",  # gestos: los instala el propio bind()
+            "breakpoint",
+            "drop",
+            "contextmenu",
+            "change",
+            "select",
+        ],
+    )
+    def test_supported_forms_do_not_warn(self, event: str):
+        w = _ConcreteWidget()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            w.bind(event, Mock())
+
+    def test_known_bridge_events_match_js_emissions(self):
+        """El catálogo refleja los eventos que los widgets realmente emiten.
+
+        Parte A: todo nombre emitido literalmente desde ``iskg/widgets/``
+        debe estar en ``_KNOWN_BRIDGE_EVENTS`` (un widget nuevo que emita
+        un evento nuevo sin registrarlo haría fallar aquí). Parte B: ningún
+        nombre huérfano en el catálogo. Los sites dinámicos (wrapper de
+        keys, ``action`` de MdiSubWindow/Calendar) quedan cubiertos por
+        sus literales en el código; los eventos globales que solo llegan a
+        Application (``js-error``, ``tabnext``…) están excluidos a propósito.
+        """
+        import re
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent / "iskg"
+        # Acepta comillas simples/dobles y escapes (f\'click\').
+        direct = re.compile(r"iskg_bridge_event\(\s*[^,]+,\s*\\?['\"]([A-Za-z_]+)\\?['\"]")
+        catalog = set(_KNOWN_BRIDGE_EVENTS)
+
+        # A: emisiones literales desde los módulos de widgets.
+        emitted: set[str] = set()
+        for p in (root / "widgets").glob("*.py"):
+            emitted.update(direct.findall(p.read_text(encoding="utf-8")))
+        missing = emitted - catalog
+        assert not missing, (
+            "eventos emitidos por widgets sin registrar en "
+            f"_KNOWN_BRIDGE_EVENTS: {sorted(missing)}"
+        )
+
+        # B: todo nombre del catálogo aparece como literal en el código
+        # (si no, es un huérfano de una emisión borrada).
+        src = "".join(
+            p.read_text(encoding="utf-8")
+            for pattern in ("*.py", "*.js")
+            for p in root.rglob(pattern)
+        )
+        literals = set(re.findall(r"['\"]([A-Za-z_]+)['\"]", src))
+        orphans = catalog - literals
+        assert not orphans, (
+            f"_KNOWN_BRIDGE_EVENTS tiene nombres que ya no emite nadie: {sorted(orphans)}"
+        )
 
 
 # ── event_generate / _handle_bridge_event ────────────────────────────

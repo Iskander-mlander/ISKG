@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.71] — 2026-12-09
+
+### Added — `bind()` avisa de eventos que nadie emite (limitación conocida #1)
+
+- **`Widget.bind("mouseover", cb)` ya no falla en silencio**: si el nombre
+  no corresponde a ningún evento que el JS emite, se registra igualmente
+  pero emite un `UserWarning` accionable — con sugerencia cuando se parece
+  a uno real (`"clik"` → *"did you mean 'click'?"*) o apuntando al docstring
+  de `bind()` para las familias soportadas (bridge, keys, virtuales,
+  gestos). Sin cambios de comportamiento: el callback queda registrado.
+- **Catálogo `_KNOWN_BRIDGE_EVENTS`** (47 nombres) derivado de los
+  `iskg_bridge_event(...)` reales del código, incluidos los valores de los
+  sites dinámicos que sí llegan a widgets: `keypress`/`keyrelease` (wrapper
+  de keys), `minimize`/`maximize` (titlebar `MdiSubWindow`), `prev_year`/
+  `next_year` (Calendar). Los eventos que solo llegan a `Application`
+  (`js-error`, `tabnext`/`tabprev`, `global`/`key`, window events) quedan
+  fuera a propósito.
+- **Test de coherencia** (`test_known_bridge_events_match_js_emissions`):
+  falla CI si un widget emite un evento nuevo sin registrarlo en el
+  catálogo, o si queda un nombre huérfano.
+- **Tests**: `tests/test_base.py::TestBindUnknownEvent` +13 (warning con
+  sugerencia, callback aún registrado, sin warning en formas soportadas,
+  coherencia del catálogo); **1337 pasan (3 skip)**.
+
 ## [0.4.70] — 2026-12-09
 
 ### Fixed — `typecheck` (pyright) rojo en CI tras el release de 0.4.69

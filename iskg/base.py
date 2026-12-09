@@ -344,6 +344,68 @@ _WIDGET_CONFIG_KEYS = frozenset(
 
 _KNOWN_CONFIG_KEYS = frozenset({css_k for css_k, _, _ in _CONFIG_TO_CSS} | _WIDGET_CONFIG_KEYS)
 
+# Bridge event names the JS side emits through ``iskg_bridge_event(...)`` —
+# the literals found in ``iskg/`` plus the values delivered through the
+# documented dynamic sites (the key-binding wrapper's ``keypress``/
+# ``keyrelease``, MdiSubWindow titlebar ``minimize``/``maximize``, Calendar
+# ``prev_year``/``next_year``). ``tests/test_base.py::TestBindUnknownEvent``
+# keeps this in sync with the sources. ``Widget.bind`` warns when asked for
+# a name nothing ever emits, instead of registering a callback that can
+# never fire (ACTUAL.md, limitación conocida #1). Names that only reach
+# ``Application`` (``js-error``, ``tabnext``/``tabprev``, ``global``/``key``,
+# window events) are intentionally absent.
+_KNOWN_BRIDGE_EVENTS = frozenset(
+    {
+        "action",
+        "animation_end",
+        "breakpoint",
+        "browse",
+        "celledit",
+        "change",
+        "clear",
+        "click",
+        "close",
+        "command",
+        "contextcmd",
+        "contextmenu",
+        "done",
+        "down",
+        "drop",
+        "enter",
+        "focus",
+        "goto",
+        "input",
+        "keypress",
+        "keyrelease",
+        "longpress",
+        "maximize",
+        "minimize",
+        "move",
+        "nav",
+        "navigate",
+        "next",
+        "next_window",
+        "next_year",
+        "open",
+        "pagechange",
+        "pick",
+        "pinch",
+        "prev",
+        "prev_year",
+        "query",
+        "remove",
+        "resize",
+        "result",
+        "run",
+        "select",
+        "set",
+        "submit",
+        "swipe",
+        "tick",
+        "up",
+    }
+)
+
 
 def _warn_unknown_config_key(k: str, key: str) -> None:
     """Warn when a config key looks like a typo of a known widget property.
@@ -1745,6 +1807,33 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             or "drop" in self._bindings
         )
 
+    def _warn_unknown_event(self, event: str) -> None:
+        """Warn when *event* is a bridge name nothing ever emits.
+
+        The callback still registers (a future widget or a custom JS emit
+        could still reach it) — this only turns a silent never-fires
+        binding into an actionable ``UserWarning`` (ACTUAL.md, limitación
+        conocida #1). Key specs (``<KeyPress-...>``) never get here: they
+        are handled by :meth:`_parse_key_event` before this runs, and
+        virtual events (``<<Custom>>``) are emitted on demand from user
+        JS, so both are exempt.
+        """
+        if event.startswith("<<") and event.endswith(">>"):
+            return
+        if event in _KNOWN_BRIDGE_EVENTS:
+            return
+        close = difflib.get_close_matches(event, sorted(_KNOWN_BRIDGE_EVENTS), n=1, cutoff=0.7)
+        hint = (
+            f"; did you mean {close[0]!r}?"
+            if close
+            else " — see Widget.bind for the supported event families"
+        )
+        warnings.warn(
+            f"{type(self).__name__}.bind({event!r}): no widget emits this "
+            f"event; the callback will never fire{hint}",
+            stacklevel=3,
+        )
+
     def bind(self, event: str, callback: Callable) -> None:
         """Bind a callback to an event.
 
@@ -1764,8 +1853,9 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         button when Enter is pressed.
 
         Only events the widget actually emits reach the callback; binding a
-        name nothing emits (e.g. ``"mouseover"`` on a Label) is accepted
-        silently and never fires.
+        name nothing ever emits (e.g. ``"mouseover"``) still registers the
+        callback but emits a ``UserWarning`` with a suggestion, instead of
+        failing silently.
 
         Touch gestures: ``"swipe"`` (receives ``direction``, ``distance``, ``duration``),
         ``"pinch"`` (receives ``scale``), ``"longpress"`` (receives ``x``, ``y``).
@@ -1775,6 +1865,7 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         if parsed is not None:
             self._install_key_binding(parsed, callback)
         else:
+            self._warn_unknown_event(event)
             self._bindings[event] = callback
             if event == "contextmenu" and self._app and self._app._running:
                 self._eval_js(f'iskg_bind_contextmenu("{self._id}");')

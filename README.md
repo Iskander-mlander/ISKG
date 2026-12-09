@@ -17,6 +17,12 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.71
+
+**`bind()` ya no falla en silencio** — warning accionable para eventos que nadie emite:
+- `widget.bind("mouseover", cb)` (o cualquier typo como `"clik"`) registra el callback igualmente, pero emite un `UserWarning` con sugerencia (*"did you mean 'click'?"*) en lugar de quedarse quieto para siempre.
+- Catálogo `_KNOWN_BRIDGE_EVENTS` (47 eventos) con test de coherencia: un widget nuevo que emite un evento sin registrarlo rompe CI.
+
 ## What's new in 0.4.69
 
 **Sustituir e intercambiar hijos sin perder el layout** — nuevos métodos de contenedor:
