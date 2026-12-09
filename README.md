@@ -9,6 +9,9 @@
   [![Release](https://img.shields.io/github/v/release/Iskander-mlander/ISKG?logo=github)](https://github.com/Iskander-mlander/ISKG/releases)
   [![PyPI](https://img.shields.io/pypi/v/iskg?logo=pypi)](https://pypi.org/project/iskg/)
   [![Platform](https://img.shields.io/badge/platform-linux%20|%20windows%20|%20bsd-lightgrey)](#)
+
+  <br/>
+  <img src="https://raw.githubusercontent.com/Iskander-mlander/ISKG/main/docs/_static/iskg.jpg" width="140" alt="ISKG logo"/>
 </div>
 
 ---
@@ -199,7 +202,7 @@ pip install -e .
 Once installed, `iskg` is on your `PATH`:
 
 ```bash
-iskg --version           # 0.4.40
+iskg --version           # 0.4.75
 iskg info                # environment, Python, backends
 iskg widgets             # list all public classes
 iskg themes              # list runtime themes (set_theme names)

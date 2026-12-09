@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.75] — 2026-12-09
+
+### Added
+
+- **Logo de ISKG en el README** — nueva imagen `docs/_static/iskg.jpg`
+  (937×928) bajo los badges de estado (CI/Python/License/Release/PyPI/
+  Platform), mostrada a 140 px de ancho.
+
+### Changed
+
+- **README más limpio** — fuera los bloques "What's new" por versión (el
+  historial vive en `CHANGELOG.md`), enlace único en la intro.
+- **CI sin pruebas de mac** — job `test-mac` fuera del matrix (5
+  ejecuciones menos por push); badges de plataforma ahora
+  `linux | windows | bsd`.
+
+### Fixed
+
+- **pyright** — `_materialize_window()` descarta `None`
+  (`webview.create_window` anota `Window | None`); typecheck verde en CI.
+
 ## [0.4.74] — 2026-12-09
 
 ### Added — `app.set_busy()` y `app.fullscreen` (limitación conocida #4)
