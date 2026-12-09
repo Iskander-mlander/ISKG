@@ -1007,26 +1007,26 @@ class Application:
 
     # ── Timers & async ──────────────────────────────────────────────
 
-    def after(self, ms: int, callback: Callable) -> Any:
+    def after(self, ms: int, callback: Callable) -> Widget._Timer:
         """Schedule ``callback`` to run after ``ms`` milliseconds.
 
         All timer callbacks share a single daemon worker thread fed by a
         priority queue, so callbacks from different timers are serialized
         and never run concurrently. This avoids races when two timers
         both call ``_sync()`` and both append to ``_deferred_sync`` at
-        the same instant. Returns a handle with ``.cancel()`` /
-        ``.running``.
+        the same instant.
 
         Args:
             ms: delay in milliseconds.
             callback: zero-argument callable.
 
         Returns:
-            A timer handle (``Widget._Timer``-compatible) with ``.cancel()``.
+            A :class:`Widget._Timer` handle — the same type
+            :meth:`Widget.after` returns — with ``.cancel()``,
+            ``.running`` and ``.id``.
         """
         timer_id = f"t{id(callback)}_{id(self)}_{ms}_{len(self._timers)}"
         handle = Widget._Timer(timer_id, None)
-        handle.cancelled = False  # type: ignore[attr-defined]
         fire_at = time.monotonic() + ms / 1000
         # (fire_at, counter, callback) — counter breaks ties so equal
         # fire_at values don't compare callbacks against each other.
@@ -1070,12 +1070,20 @@ class Application:
                         file=sys.stderr,
                     )
 
-    def after_cancel(self, timer_id: str) -> None:
-        """Cancel a timer previously created with :meth:`after`."""
+    def after_cancel(self, timer: str | Widget._Timer) -> None:
+        """Cancel a timer previously created with :meth:`after`.
+
+        Accepts either the :class:`Widget._Timer` handle returned by
+        ``after()`` or its id string (``timer.id``).
+        """
+        timer_id = timer._id if isinstance(timer, Widget._Timer) else timer
         handle = self._timers.pop(timer_id, None)
-        if handle is not None:
-            handle.cancelled = True  # type: ignore[attr-defined]
-            handle.cancel()
+        if handle is None:
+            if isinstance(timer, Widget._Timer):
+                # Not in the registry (already fired): flip its state.
+                timer.cancel()
+            return
+        handle.cancel()
 
     def run_async(self, coro: Any, then: Callable | None = None) -> Any:
         """Run a coroutine in a background thread with its own event loop.

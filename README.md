@@ -17,6 +17,13 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.64
+
+**`after()` unificado** — mismos tipos y misma cancelación en widget y aplicación:
+- **`widget.after_cancel()` ya no es no-op con app montada**: el timer delegado se cancela en el registro de la aplicación (antes cancelar era silenciosamente ignorado).
+- **`after_cancel()` acepta el handle o su id** en `Widget` y `Application`: `w.after_cancel(t)` además de `w.after_cancel(t.id)`.
+- **`Widget.after()` y `Application.after()` devuelven el mismo `Widget._Timer`** con `.cancel()`, `.running` y la nueva propiedad pública `.id` (antes solo el privado `._id`).
+
 ## What's new in 0.4.63
 
 **`widget.execute_js()`** — el escape hatch de JS ya no pasa por la aplicación:

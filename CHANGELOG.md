@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.64] — 2026-12-09
+
+### Fixed / Changed — `after()` unificado entre `Widget` y `Application` (iskg-fix.md #13)
+
+- **`Widget.after_cancel()` ya no es no-op con app montada**: el timer
+  creado por `widget.after()` vive en `app._timers`, pero la cancelación
+  solo buscaba en los timers propios del widget — cancelar era un
+  silencioso no-op. Ahora enruta al `Application.after_cancel()` cuando
+  el widget tiene app (y sigue funcionando con timers standalone).
+- **`after_cancel()` acepta el handle o su id** en `Widget` y en
+  `Application`: `w.after_cancel(t)` / `app.after_cancel(t)` además de
+  `w.after_cancel(t.id)`. Ids desconocidos siguen siendo no-op.
+- **Tipos de retorno unificados**: `Widget.after()` y
+  `Application.after()` devuelven el mismo `Widget._Timer` con
+  `.cancel()`, `.running` y la nueva propiedad pública **`.id`** (antes
+  había que usar el privado `._id`). `cancelled` ahora se inicializa en
+  `_Timer.__init__` en vez de parchearse fuera.
+- **Docs**: docstrings de `Widget.after`/`after_cancel` y
+  `Application.after`/`after_cancel`.
+- **Tests**: `tests/test_base.py` (+5) y
+  `tests/test_roadmap_improvements.py` (+1); **1287 pasan (3 skip)**.
+
 ## [0.4.63] — 2026-12-09
 
 ### Added — `Widget.execute_js()` (iskg-fix.md #12)

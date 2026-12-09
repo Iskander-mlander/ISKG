@@ -1202,14 +1202,26 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
     class _Timer:
         """A cancelable timer returned by :meth:`after`.
 
+        ``Widget.after`` and ``Application.after`` return this same handle,
+        so cancellation works the same wherever the timer was created:
+        call :meth:`cancel` on the handle, or pass the handle (or its
+        :attr:`id`) to ``after_cancel``.
+
         Attributes:
             running: ``True`` while the timer is pending.
+            cancelled: ``True`` once :meth:`cancel` ran.
         """
 
         def __init__(self, timer_id: str, timer: Any) -> None:
             self._id = timer_id
             self._timer = timer
             self.running = True
+            self.cancelled = False
+
+        @property
+        def id(self) -> str:
+            """Timer id string — what ``after_cancel`` accepts."""
+            return self._id
 
         def cancel(self) -> None:
             """Cancel this timer. No-op if already fired or cancelled."""
@@ -1231,7 +1243,8 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             callback: function to call (no arguments).
 
         Returns:
-            A :class:`_Timer` with ``.cancel()`` and ``.running``.
+            A :class:`_Timer` with ``.cancel()``, ``.running`` and
+            ``.id`` — the same handle :meth:`Application.after` returns.
         """
         import threading
 
@@ -1241,7 +1254,6 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             return app.after(ms, callback)
         # Standalone widget (no app yet): use a one-shot timer.
         handle = self._Timer(timer_id, None)
-        handle.cancelled = False  # type: ignore[attr-defined]
 
         def _fire() -> None:
             if getattr(handle, "cancelled", False):
@@ -1261,12 +1273,33 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         t.start()
         return handle
 
-    def after_cancel(self, timer_id: str) -> None:
-        """Cancel a timer by its string ID (legacy)."""
+    def after_cancel(self, timer: str | _Timer) -> None:
+        """Cancel a timer created by :meth:`after`.
+
+        Accepts either the :class:`_Timer` handle returned by ``after()``
+        or its id string (``timer.id``). Works regardless of where the
+        timer lives: standalone widgets keep their timers locally, while a
+        widget attached to an app delegates to
+        :meth:`Application.after_cancel` — cancelling used to silently do
+        nothing in the latter case.
+
+        Unknown ids are a no-op (no exception).
+        """
+        timer_id = timer._id if isinstance(timer, Widget._Timer) else timer
         timers = self._config_dict.get("_timers", {})
         t = timers.pop(timer_id, None)
-        if t:
+        if t is not None:
             t.cancel()
+            return
+        app = self.app
+        if app is not None:
+            # Delegated timers (widget.after() with an attached app) live
+            # in the application's registry, not the widget's.
+            app.after_cancel(timer_id)
+        elif isinstance(timer, Widget._Timer):
+            # Handle whose id isn't in any registry (already fired): still
+            # flip its user-visible state.
+            timer.cancel()
 
     def update(self) -> None:
         """Force a sync update of this widget's rendering."""

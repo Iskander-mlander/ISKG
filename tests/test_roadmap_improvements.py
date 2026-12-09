@@ -53,6 +53,14 @@ class TestAppAfter:
         app = Application()
         app.after_cancel("nope")  # must not raise
 
+    def test_after_cancel_by_handle(self):
+        """iskg-fix.md #13: ``after_cancel`` acepta el handle, no solo el id."""
+        app = Application()
+        t = app.after(10000, lambda: None)
+        app.after_cancel(t)
+        assert t._id not in app._timers
+        assert t.running is False
+
     def test_after_fires_callback(self):
         app = Application()
         fired = []

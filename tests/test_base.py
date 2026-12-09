@@ -822,6 +822,55 @@ class TestAfter:
         t.cancel()
         assert t.running is False
 
+    def test_timer_id_public_property(self):
+        """iskg-fix.md #13: ``timer.id`` público, sin tocar ``._id``."""
+        w = _ConcreteWidget()
+        t = w.after(100000, lambda: None)
+        assert t.id == t._id
+        w.after_cancel(t.id)
+        assert t.running is False
+
+    def test_after_cancel_by_handle_when_attached(self):
+        """iskg-fix.md #13: el timer delegado vive en ``app._timers``.
+
+        Antes ``widget.after_cancel(...)`` solo buscaba en los timers
+        propios del widget y, con app montada, era un **no-op silencioso**.
+        """
+        app = Application()
+        w = Button("b")
+        app.add(w)
+        t = w.after(100000, lambda: None)
+        w.after_cancel(t)
+        assert t.running is False
+        assert t._id not in app._timers
+
+    def test_after_cancel_by_id_when_attached(self):
+        app = Application()
+        w = Button("b")
+        app.add(w)
+        t = w.after(100000, lambda: None)
+        w.after_cancel(t.id)
+        assert t.running is False
+        assert t._id not in app._timers
+
+    def test_after_returns_the_same_handle_type_everywhere(self):
+        """iskg-fix.md #13: unificación — ``Widget.after`` y
+        ``Application.after`` devuelven el mismo ``Widget._Timer``."""
+        app = Application()
+        w = Button("b")
+        app.add(w)
+        attached = w.after(100000, lambda: None)
+        standalone = _ConcreteWidget().after(100000, lambda: None)
+        from_app = app.after(100000, lambda: None)
+        try:
+            assert isinstance(attached, Widget._Timer)
+            assert isinstance(standalone, Widget._Timer)
+            assert isinstance(from_app, Widget._Timer)
+        finally:
+            attached.cancel()
+            standalone.cancel()
+            from_app.cancel()
+
 
 # ── _parse_key_event ────────────────────────────────────────────────
 
