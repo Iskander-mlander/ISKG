@@ -23,7 +23,7 @@ python -m ruff format iskg/ tests/   # formatear
 - [ ] `CHANGELOG.md` actualizado con los cambios
 - [ ] `README.md` actualizado si cambiaron: número de widgets, temas, features, ejemplos, URLs de release
 - [ ] Documentación (`docs/`, docstrings) actualizada si cambió API pública (nuevos params, clases, widgets)
-- [ ] `ACTUAL.md` actualizado si se corrigieron bugs
+- [ ] `.archivo/ACTUAL.md` actualizado si se corrigieron bugs
 - [ ] Tests pasan después de todos los cambios
 
 ## 3. Push
