@@ -215,13 +215,18 @@ etiquetas ``<HBox>`` ni ``<Label>``, así que un selector como
 ``#panel HBox`` no matchea nada — hay que usar las clases CSS o el id del
 elemento.
 
-**Contenedores.** ``Frame``, ``Box``, ``HBox`` y ``VBox`` comparten la misma
-clase y se renderizan como::
+**Contenedores.** ``Frame``, ``Box``, ``HBox`` y ``VBox`` comparten la
+clase ``iskg-frame``. ``Frame`` se renderiza decorado::
 
     <div id="iw1" class="iskg-frame">...</div>
 
-Con ``flat=True`` la clase es ``iskg-frame iskg-frame-flat`` (sin borde,
-sombra ni línea ``::before``). Los demás contenedores tienen clase propia:
+``Box``/``HBox``/``VBox`` — contenedores de layout, no paneles decorativos —
+son **planos por defecto** (``flat=True``), así que se renderizan como::
+
+    <div id="iw2" class="iskg-frame iskg-frame-flat">...</div>
+
+(sin borde, fondo, sombra ni línea ``::before``; pasa ``flat=False`` para
+devolver el chrome a una caja). Los demás contenedores tienen clase propia:
 
 - ``ScrolledFrame`` → ``.iskg-scrollframe``
 - ``Notebook`` → ``.iskg-notebook``

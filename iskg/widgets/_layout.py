@@ -16,7 +16,9 @@ class Box(Frame):
     boilerplate.
 
     Renders as ``.iskg-frame``, the same CSS class as :class:`Frame` — there
-    is no ``<HBox>``/``<VBox>`` element to target from CSS.
+    is no ``<HBox>``/``<VBox>`` element to target from CSS. Layout boxes
+    render flat (``flat=True``) by default: no border, background, shadow or
+    animated top line; pass ``flat=False`` for the decorated frame look.
 
     Children added via :meth:`add` or the ``button``/``label``/... shorthand
     creators are packed automatically along ``direction`` with a default ``gap``
@@ -41,9 +43,13 @@ class Box(Frame):
         gap: int = 6,
         padx: PadValue = 4,
         pady: PadValue = 4,
+        flat: bool = True,
         **kwargs: Any,
     ) -> None:
-        super().__init__(parent, **kwargs)
+        # Layout containers are not decorative panels: they render without
+        # the frame chrome (border/background/shadow/::before) unless the
+        # caller explicitly asks for it with flat=False.
+        super().__init__(parent, flat=flat, **kwargs)
         self._box_dir = "horizontal" if direction in ("h", "row", "horizontal") else "vertical"
         self._box_padx = padx
         self._box_pady = pady

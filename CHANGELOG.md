@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.62] — 2026-12-09
+
+### Changed — `Box`/`HBox`/`VBox` planos por defecto (iskg-fix.md #6)
+
+- **`flat=True` por defecto en `Box`, `HBox` y `VBox`**: son contenedores de
+  layout, no paneles decorativos, pero se dibujaban con el chrome del tema
+  (borde, fondo, sombra y la línea `::before` animada) — cada fila de
+  atributos/habilidades salía con su recuadro y había que pasar `flat=True`
+  por hijo o escribir `extra_css` con `!important`. Ahora arrancan planos
+  (`.iskg-frame iskg-frame-flat`) y `flat=False` devuelve el chrome.
+- **`Frame` no cambia**: sigue decorado por defecto — es un panel visual.
+  `ScrolledFrame` tampoco cambia.
+- **Docs**: docstrings de `Frame`/`Box`, comentario de `ifaz.css` y la
+  sección *Custom CSS* de `docs/api.rst`; entrada en `README.md`.
+  **Tests**: `tests/test_states.py` (+6 — default plano y opt-out por
+  `Box`/`HBox`/`VBox`); **1278 pasan (3 skip)**.
+
 ## [0.4.61] — 2026-12-09
 
 ### Docs — clases CSS de los widgets (iskg-fix.md #5)

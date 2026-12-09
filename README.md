@@ -17,6 +17,12 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.62
+
+**Cajas de layout planas por defecto** — `Box`/`HBox`/`VBox` dejan de dibujar el recuadro del tema (borde, fondo, sombra y la línea `::before` animada):
+- **`flat=True` por defecto en `Box`/`HBox`/`VBox`**: una fila o columna de layout ya no necesita `flat=True` ni `extra_css` con `!important` para no parecer un panel decorativo. `Frame` sigue decorado por defecto; `flat=False` devuelve el chrome a cualquier caja.
+- **Docs**: docstrings de `Frame`/`Box` actualizados con el default y la sección *Custom CSS* de `docs/api.rst` (mapeo de clases CSS de widgets y contenedores).
+
 ## What's new in 0.4.57
 
 **DnD HTML5 y gestos táctiles** — la app ya puede arrastrar-soltar y detectar gestos táctiles:

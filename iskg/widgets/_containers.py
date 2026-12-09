@@ -52,11 +52,12 @@ class Frame(Widget):
       ``container=True``), ``"percent"`` (wrapper uses ``height:100%``), or
       ``"auto"``. Default ``"flex"``.
     - ``flat`` (bool): render the container *without* the theme chrome (no
-      border, background, shadow or the animated top line). Default ``False``.
-      Inherited by :class:`Box`, :class:`HBox`, :class:`VBox` and
-      :class:`ScrolledFrame`, so a plain layout row no longer needs
-      ``extra_css`` to strip the frame look. The default 6 px padding is
-      layout, not decoration: pass ``padding=0`` to remove it too.
+      border, background, shadow or the animated top line). Default ``True``
+      for :class:`Box`, :class:`HBox` and :class:`VBox` — layout containers
+      are not decorative panels — and ``False`` for ``Frame`` /
+      :class:`ScrolledFrame`; pass ``flat=False`` to get the decorated look
+      back. The default 6 px padding is layout, not decoration: pass
+      ``padding=0`` to remove it too.
     """
 
     _FIRST_POSITIONAL_AS_TEXT = True

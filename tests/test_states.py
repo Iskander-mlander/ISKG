@@ -19,7 +19,7 @@ import re
 
 import pytest
 
-from iskg import Application, Button, Entry, Frame, HBox, Label, VBox
+from iskg import Application, Box, Button, Entry, Frame, HBox, Label, VBox
 from iskg.base import Widget
 
 
@@ -312,6 +312,24 @@ class TestFlatContainers:
         assert f.flat is True
         html = f._render()
         assert 'class="iskg-frame iskg-frame-flat"' in html
+
+    @pytest.mark.parametrize("cls_factory", [Box, HBox, VBox])
+    def test_layout_containers_default_to_flat(self, cls_factory: type[Frame]) -> None:
+        """iskg-fix.md #6: los contenedores de layout no llevan chrome.
+
+        Un ``Frame`` decorativo sigue siendo decorativo; las cajas de layout
+        (``Box``/``HBox``/``VBox``) arrancan planas y se puede volver al
+        chrome con ``flat=False``.
+        """
+        b = cls_factory(parent=None)
+        assert b.flat is True
+        assert 'class="iskg-frame iskg-frame-flat"' in b._render()
+
+    @pytest.mark.parametrize("cls_factory", [Box, HBox, VBox])
+    def test_layout_containers_can_restore_the_chrome(self, cls_factory: type[Frame]) -> None:
+        b = cls_factory(parent=None, flat=False)
+        assert b.flat is False
+        assert 'class="iskg-frame"' in b._render()
 
     def test_flat_is_a_layout_container_not_a_tk_frame(self) -> None:
         """Box/HBox/VBox heredan de Frame: ``flat`` les llega sin tocarlos."""

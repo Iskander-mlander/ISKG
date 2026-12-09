@@ -440,8 +440,9 @@ html, body {
 /* ===== FRAME PLANO (flat=True) =====
    Contenedor sin chrome: quita borde, fondo, sombra y la línea animada de
    arriba, pero conserva el padding de 6px (eso es layout, no decoración;
-   quítalo con padding=0). Heredado por Box/HBox/VBox/ScrolledFrame, así que
-   una fila de layout ya no necesita extra_css para deshacerse del marco. */
+   quítalo con padding=0). Disponible en Frame/Box/HBox/VBox/ScrolledFrame y
+   por defecto en Box/HBox/VBox, así que una fila de layout ya no necesita
+   extra_css para deshacerse del marco. */
 .iskg-frame-flat {
   background:transparent;
   border:none;
