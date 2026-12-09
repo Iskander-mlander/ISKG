@@ -769,10 +769,12 @@ class TreeView(Widget):
         self._config_dict["selected_path"] = valid[0] if valid else ""
         self._sync()
 
-    def add(self, *args, **kwargs):
-        # Override Widget.add to accept either a Widget (legacy) or a
-        # tree-node spec (dict/string). Use ``add_node`` for explicit
-        # tree-entry addition.
+    def add(self, *args, **kwargs):  # type: ignore[reportIncompatibleMethodOverride]
+        # Override Widget.add to accept either a Widget (legacy, returns the
+        # child like the base) or a tree-node spec (dict/string), which goes
+        # through add_node and returns None — a union the base ``-> Widget``
+        # contract can't express. Use ``add_node`` for explicit tree-entry
+        # addition.
         if args and isinstance(args[0], (dict, str)):
             return self.add_node(*args, **kwargs)
         return Widget.add(self, *args, **kwargs)

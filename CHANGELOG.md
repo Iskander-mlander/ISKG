@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.70] — 2026-12-09
+
+### Fixed — `typecheck` (pyright) rojo en CI tras el release de 0.4.69
+
+- **`iskg/widgets/_data.py`**: el override `TreeView.add()` — que acepta
+  tanto un `Widget` (legacy, devuelve el hijo como la base) como una spec
+  de nodo (`dict`/`str`, devuelve `None` via `add_node`) — ya no era
+  compatible con el `-> Widget` que `Widget.add()` pasó a devolver
+  (iskg-fix.md #10): pyright lo marcaba como
+  `reportIncompatibleMethodOverride` y el job `typecheck` falló en el
+  push de `v0.4.69`. Ignor específico en la línea del `def` con comentario
+  que explica la dualidad; **sin cambio de comportamiento**.
+- Verificación: `pyright iskg/widgets/_data.py` → 0 errores (los 15 restantes
+  de `iskg/app.py` son preexistentes locales por los stubs de PyGObject y
+  no aparecen en CI — el typecheck pasó en 0.4.57 con el mismo código);
+  ruff limpio; **1324 pasan (3 skip)**.
+
 ## [0.4.69] — 2026-12-09
 
 ### Added — `replace_child()` y `swap()` (iskg-fix.md #14)
