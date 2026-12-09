@@ -324,6 +324,17 @@ Si una prop no tiene camino incremental, el escape hatch es
 inicialización. Ver ``docs/PLAN_MEJORAS.md`` (roadmap, punto 3) para el
 contrato completo y los tests correspondientes.
 
+El sync tiene además un **dedup**: si el JS generado es idéntico al último
+emitido no se vuelve a enviar, para no evaluar el mismo update en cada
+tick. Cuando el DOM cambió **por fuera de Python** — el usuario editó un
+``Entry`` y Python quiere restaurar el mismo valor, o manipulaste el DOM
+con ``execute_js()`` — el dedup descartaría la re-emisión legítima y el
+DOM seguiría con el valor ajeno: el escape hatch es
+``Widget.force_sync()``, que invalida el dedup y fuerza el próximo envío
+aunque el valor no haya cambiado (:class:`iskg.base.Widget`;
+``rerender()`` sigue siendo el caso bruto, para cuando hay que sustituir
+el elemento entero).
+
 
 Events
 ======

@@ -109,8 +109,10 @@ Python → JS
 * ``_sync``/``_defer_sync``: las propiedades reactivas generan JS que se
   **aplaza y agrupa** (``sync_batch``) para no evaluar por prop; el
   resultado se deduplica contra el último JS emitido (limitación conocida:
-  si el DOM cambió por el usuario, un update puede saltarse — el escape
-  hatch es ``Widget.rerender()``).
+  si el DOM cambió por fuera de Python — ``execute_js()`` o el usuario —
+  un update puede saltarse). Escape hatches: ``Widget.force_sync()``
+  invalida el dedup y fuerza la re-emisión del próximo sync;
+  ``Widget.rerender()`` sustituye el elemento entero y re-engancha su JS.
 * ``iskg_replace_widget(id, html)``: reemplaza el elemento exterior de un
   widget (``rerender()``, ``replace()``) y re-engancha su JS de
   inicialización.

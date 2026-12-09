@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.68] — 2026-12-09
+
+### Docs — `force_sync()` documentado como escape hatch del dedup (iskg-fix.md #11)
+
+- **`Widget.force_sync()`** (existente desde 0.4.56, con docstring y
+  tests en `tests/test_sync_dedup.py`) aparecía en ningún documento
+  Sphinx: las secciones que describen el dedup de `_sync` solo citaban
+  `rerender()`. Ahora está documentado en:
+  - `docs/api.rst` (*Reactivity*): nuevo párrafo sobre el dedup y cuándo
+    saltarse — DOM cambiado por fuera de Python (edición del usuario o
+    `execute_js()`) — con `force_sync()` como escape hatch.
+  - `docs/bridge.rst` (*Python → JS*): el bullet de `_sync`/`_defer_sync`
+    lista ahora ambos escape hatches (`force_sync()` y `rerender()`).
+- Sin cambios de comportamiento; **1304 pasan (3 skip)** y build de
+  Sphinx OK.
+
 ## [0.4.67] — 2026-12-09
 
 ### Docs — semántica de `command` cerrada con tests (iskg-fix.md #9)
