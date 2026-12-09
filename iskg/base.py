@@ -1297,6 +1297,24 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         self._last_sync_js = js
         self._app._defer_sync(js)
 
+    def execute_js(self, js_code: str) -> Widget:
+        """Run arbitrary JavaScript in the widget's window.
+
+        Shortcut for ``widget.app.execute_js(js_code)`` — the escape hatch
+        for DOM manipulations ISKG has no API for (the same window-wide
+        scope as the application-level call, not widget-scoped).
+
+        No-op when the widget isn't attached to an app or the window isn't
+        up yet; queue code that must run before :meth:`Application.run`
+        with ``Application.inject_js()`` instead.
+
+        Returns this widget, so calls can be chained.
+        """
+        app = self.app
+        if app is not None:
+            app.execute_js(js_code)
+        return self
+
     # ── Mounting widgets that were omitted from the HTML ──────────────
     # ``Frame(skip_hidden=True)`` (the default) leaves hidden children out of
     # the rendered HTML, so ``show()`` on such a widget has nothing to toggle.

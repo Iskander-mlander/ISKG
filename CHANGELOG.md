@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.63] — 2026-12-09
+
+### Added — `Widget.execute_js()` (iskg-fix.md #12)
+
+- **`Widget.execute_js(js_code)`**: atajo público que delega en
+  `Application.execute_js()` — antes había que escribir
+  `widget.app.execute_js(...)`. Devuelve el widget, así que se puede
+  encadenar; es no-op (sin excepción) si el widget no está montado en una
+  aplicación o la ventana aún no existe. El alcance sigue siendo el de la
+  ventana completa, no el del widget.
+- **Docs**: `docs/bridge.rst` (sección *Python → JS*) y docstrings de
+  `Widget.execute_js` / `Application.execute_js`.
+- **Tests**: `tests/test_base.py::TestExecuteJs` (4 — delegación, no-app,
+  app sin arrancar, ventana en vivo); **1282 pasan (3 skip)**.
+
 ## [0.4.62] — 2026-12-09
 
 ### Changed — `Box`/`HBox`/`VBox` planos por defecto (iskg-fix.md #6)

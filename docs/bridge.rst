@@ -102,7 +102,10 @@ Python → JS
 -----------
 
 * ``app.execute_js(js)`` / ``app.inject_js(js)``: evaluar JS a demanda
-  (``inject_js`` espera a que la página cargue).
+  (``inject_js`` espera a que la página cargue). Todo widget expone el
+  mismo escape hatch como atajo: ``widget.execute_js(js)`` delega en la
+  aplicación (mismo alcance de ventana, no del widget) y devuelve el
+  widget para encadenar.
 * ``_sync``/``_defer_sync``: las propiedades reactivas generan JS que se
   **aplaza y agrupa** (``sync_batch``) para no evaluar por prop; el
   resultado se deduplica contra el último JS emitido (limitación conocida:

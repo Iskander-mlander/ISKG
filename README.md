@@ -17,6 +17,12 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.63
+
+**`widget.execute_js()`** — el escape hatch de JS ya no pasa por la aplicación:
+- **`Widget.execute_js(js_code)`**: delega en `Application.execute_js()` (mismo alcance de ventana) y devuelve el widget para encadenar. Sin app montada o ventana aún inexistente es no-op, nunca lanza.
+- **Docs**: sección *Python → JS* de `docs/bridge.rst`.
+
 ## What's new in 0.4.62
 
 **Cajas de layout planas por defecto** — `Box`/`HBox`/`VBox` dejan de dibujar el recuadro del tema (borde, fondo, sombra y la línea `::before` animada):

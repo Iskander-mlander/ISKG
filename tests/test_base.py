@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from iskg import Button, Slider
+from iskg import Application, Button, Slider
 from iskg.base import Widget, _new_id, _validate_css_value
 
 # ── Helper: concrete widget for testing ─────────────────────────────
@@ -475,6 +475,42 @@ class TestEvalJs:
     def test_eval_js_no_app(self):
         w = _ConcreteWidget()
         w._eval_js("some_js()")  # should not raise
+
+
+# ── execute_js (atajo público) ───────────────────────────────────────
+
+
+class TestExecuteJs:
+    def test_delegates_to_app(self):
+        w = _ConcreteWidget()
+        w._app = Mock()
+        result = w.execute_js("some_js()")
+        w._app.execute_js.assert_called_once_with("some_js()")
+        assert result is w  # encadenable, como Application.execute_js
+
+    def test_no_app_is_noop(self):
+        w = _ConcreteWidget()
+        assert w.execute_js("some_js()") is w  # should not raise
+
+    def test_not_running_is_noop(self):
+        # App real sin ventana (run()/test_loop() no se ha llamado): el
+        # guard lo hace Application._eval_js, aquí solo importa que no
+        # revienta y que devuelve el widget.
+        app = Application()
+        w = Button("b")
+        app.add(w)
+        assert w.execute_js("some_js()") is w
+
+    def test_reaches_the_window_in_a_live_app(self):
+        app = Application()
+        w = Button("b")
+        app.add(w)
+        loop = app.test_loop()
+        try:
+            w.execute_js("window.__x=1;")
+            assert "window.__x=1;" in loop.js_calls
+        finally:
+            loop.stop()
 
 
 # ── _set_font / _set_state ──────────────────────────────────────────

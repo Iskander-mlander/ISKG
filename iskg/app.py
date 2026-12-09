@@ -1405,7 +1405,11 @@ class Application:
         return self
 
     def execute_js(self, js_code: str) -> Application:
-        """Execute arbitrary JavaScript in the webview window."""
+        """Execute arbitrary JavaScript in the webview window.
+
+        Every widget exposes the same escape hatch as a shortcut:
+        ``widget.execute_js(js_code)``.
+        """
         self._eval_js(js_code)
         return self
 
