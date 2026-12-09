@@ -8,7 +8,7 @@
        <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12%20|%203.13%20|%203.14-blue?logo=python" /></a>
        <a href="LICENSE"><img src="https://img.shields.io/github/license/Iskander-mlander/ISKG?color=green" /></a>
        <a href="https://pypi.org/project/iskg/"><img src="https://img.shields.io/pypi/v/iskg" /></a>
-       <a href="#"><img src="https://img.shields.io/badge/platform-linux%20|%20windows%20|%20macos-lightgrey" /></a>
+       <a href="#"><img src="https://img.shields.io/badge/platform-linux%20|%20windows%20|%20bsd-lightgrey" /></a>
      </p>
    </div>
 
