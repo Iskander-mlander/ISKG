@@ -31,6 +31,11 @@ def _grid_template(
 class Frame(Widget):
     """A rectangular container widget for grouping children.
 
+    All containers derived from ``Frame`` — :class:`Box`, :class:`HBox`,
+    :class:`VBox` — render as ``<div class="iskg-frame">``: Python class
+    names never show up in the DOM, so CSS must target ``.iskg-frame`` (plus
+    ``.iskg-frame-flat`` when ``flat=True``), never ``HBox``.
+
     Config options (via kwargs or .config()):
 
     - ``text`` (str): Header text shown above children.

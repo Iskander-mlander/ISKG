@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.4.61] — 2026-12-09
+
+### Docs — clases CSS de los widgets (iskg-fix.md #5)
+
+- **Nueva sección *Custom CSS* en `docs/api.rst`**: ISKG renderiza los
+  widgets con clases `iskg-*` y los nombres de clases de Python **nunca
+  aparecen en el DOM**, así que `#panel HBox` no matcheaba nada. Incluye el
+  mapeo de clases de los contenedores (`Frame`/`Box`/`HBox`/`VBox` →
+  `.iskg-frame`, más `.iskg-frame-flat` con `flat=True`) y de los widgets
+  frecuentes, cómo seleccionar un widget concreto con `widget.widget_id`
+  (los ids del DOM son autogenerados; el kwarg `id=` no los cambia) y cómo
+  inyectar CSS propio con `Application(extra_css=...)`.
+- **Docstrings**: `Frame` y `Box` declaran ahora que comparten la clase
+  `.iskg-frame` en el DOM (visibles en autodoc e IDE).
+- Sin cambios de comportamiento: los hechos documentados ya están cubiertos
+  por `tests/test_states.py` y `tests/test_base.py`; **1272 pasan (3 skip)**.
+
 ## [0.4.60] — 2026-12-09
 
 ### Added — `Widget.add()` acepta `expand` (iskg-fix.md #1/#2)

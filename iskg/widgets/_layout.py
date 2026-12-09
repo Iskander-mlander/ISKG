@@ -15,6 +15,9 @@ class Box(Frame):
     """Auto-flowing container that removes per-widget ``grid``/``columnconfigure``
     boilerplate.
 
+    Renders as ``.iskg-frame``, the same CSS class as :class:`Frame` — there
+    is no ``<HBox>``/``<VBox>`` element to target from CSS.
+
     Children added via :meth:`add` or the ``button``/``label``/... shorthand
     creators are packed automatically along ``direction`` with a default ``gap``
     and padding. In a vertical box children stretch to fill the width

@@ -206,6 +206,66 @@ Fonts
    :undoc-members:
    :show-inheritance:
 
+Custom CSS
+==========
+
+ISKG renderiza cada widget como un elemento HTML con clases ``iskg-*``.
+**Los nombres de clases de Python nunca aparecen en el DOM**: no existen las
+etiquetas ``<HBox>`` ni ``<Label>``, así que un selector como
+``#panel HBox`` no matchea nada — hay que usar las clases CSS o el id del
+elemento.
+
+**Contenedores.** ``Frame``, ``Box``, ``HBox`` y ``VBox`` comparten la misma
+clase y se renderizan como::
+
+    <div id="iw1" class="iskg-frame">...</div>
+
+Con ``flat=True`` la clase es ``iskg-frame iskg-frame-flat`` (sin borde,
+sombra ni línea ``::before``). Los demás contenedores tienen clase propia:
+
+- ``ScrolledFrame`` → ``.iskg-scrollframe``
+- ``Notebook`` → ``.iskg-notebook``
+- ``PanedWindow`` → ``.iskg-panedwindow``
+- ``Modal`` → ``.iskg-modal``
+- ``Card`` → ``.iskg-card``
+- ``ToolBar`` → ``.iskg-toolbar``
+- ``Separator`` → ``.iskg-hsep``
+- ``Spacer`` → ``.iskg-spacer``
+
+**Widgets frecuentes:**
+
+- ``Label`` → ``.iskg-label``, ``Button`` → ``.iskg-btn``,
+  ``Entry`` → ``.iskg-entry``, ``Text`` → ``.iskg-text``
+- ``CheckBox`` → ``.iskg-check-wrap``,
+  ``RadioButton`` → ``.iskg-radio-wrap``,
+  ``ToggleSwitch`` → ``.iskg-toggle-wrap``,
+  ``ComboBox`` → ``.iskg-cb-wrap``
+- ``Slider`` → ``.iskg-slider``, ``ProgressBar`` → ``.iskg-progress-wrap``
+- ``TreeView`` → ``.iskg-tree``, ``DataGrid`` → ``.iskg-datagrid``,
+  ``ListBox`` → ``.iskg-listbox``
+
+**Ids.** Los ids del DOM son autogenerados (``iw1``, ``iw2``, ...); el kwarg
+``id=`` no los cambia. Para seleccionar un widget concreto usa su propiedad
+:attr:`~iskg.base.Widget.widget_id`:
+
+.. code-block:: python
+
+    panel = Frame(text="Panel derecho")
+    css = f"#{panel.widget_id} .iskg-frame {{ box-shadow: none; }}"
+
+**Inyección.** El CSS propio va en ``Application(extra_css=...)``, que lo
+inserta como bloque ``<style>`` en el documento:
+
+.. code-block:: python
+
+    app = Application(
+        "MiApp",
+        extra_css="""
+            .iskg-frame { border: none; box-shadow: none; }
+            .iskg-frame::before { display: none; }
+        """,
+    )
+
 Reactivity (hot updates)
 ========================
 
