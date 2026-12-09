@@ -510,14 +510,29 @@ class Widget:
             return self._parent.app
         return None
 
-    def add(self, child: Widget) -> None:
+    def add(self, child: Widget, *, expand: bool = False) -> None:
         """Add a child widget to this widget's children list.
 
-        If the child is already present, this is a no-op.
+        If the child is already present, this is a no-op — except that
+        ``expand`` is still applied, so ``container.add(child, expand=True)``
+        works both for a fresh child and for one created with
+        ``parent=container``.
+
+        Args:
+            child: widget to append to this container's children.
+            expand: lay the child out to fill the container's extra space,
+                equivalent to ``child.pack(expand=True)`` — an existing pack
+                layout keeps its ``side``/``fill``/padding, and children
+                already laid out with :meth:`grid` or :meth:`place` are left
+                alone. Without it a plain :class:`~iskg.widgets.Frame`
+                stacks its children at their natural size and there is no
+                way to ask for more (iskg-fix.md, defectos #1 y #2).
 
         With a live window the container's subtree is re-rendered so the new
         child actually shows up in the DOM (iskg-fix.md, defecto #4).
         """
+        if expand:
+            self._apply_expand(child)
         if child in self._children:
             return
         child._parent = self
@@ -533,6 +548,30 @@ class Widget:
                     _HANDLERS[w._id] = w._handle_bridge_event
         if not child._destroyed:
             self._remount_subtree()
+
+    def _apply_expand(self, child: Widget) -> None:
+        """Lay *child* out to fill this container's extra space.
+
+        Merges into an existing pack layout instead of resetting it — a bare
+        ``child.pack(expand=True)`` would restore the default ``side``,
+        ``fill`` and padding — and leaves ``grid()``/``place()`` children
+        untouched (those layouts stretch via ``sticky``/explicit size, and
+        clobbering them would silently drop the user's positioning).
+        """
+        if child._layout_mode == "pack":
+            li = child._layout_info
+            if li.get("expand"):
+                return
+            child.pack(
+                side=li.get("side", "top"),
+                fill=li.get("fill", "none"),
+                expand=True,
+                padx=li.get("padx", 0),
+                pady=li.get("pady", 0),
+                anchor=li.get("anchor", "nw"),
+            )
+        elif child._layout_mode is None:
+            child.pack(expand=True)
 
     def remove(self, child: Widget) -> None:
         """Remove a child widget from this widget's children list.

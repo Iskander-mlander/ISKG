@@ -248,6 +248,12 @@ re-render cuando no hay ventana (la construcción espera a ``build_html()``)
 ni cuando el HTML no cambia (un ``pack()`` repetido con los mismos
 argumentos).
 
+``add()`` acepta además ``expand=True`` para estirar el hijo hasta llenar el
+espacio sobrante del contenedor (el mismo efecto que
+``child.pack(expand=True)``, fusionado con el layout pack existente en vez de
+resetearlo): un ``Frame`` ya puede distribuir la altura entre sus hijos sin
+cambiarlo a ``VBox``.
+
 Si una prop no tiene camino incremental, el escape hatch es
 ``Widget.rerender()``, que reemplaza el DOM y re-engancha el JS de
 inicialización. Ver ``docs/PLAN_MEJORAS.md`` (roadmap, punto 3) para el

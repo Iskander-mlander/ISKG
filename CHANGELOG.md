@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.60] — 2026-12-09
+
+### Added — `Widget.add()` acepta `expand` (iskg-fix.md #1/#2)
+
+- **`Widget.add(child, *, expand=False)`**: antes solo aceptaba `child`, así
+  que `frame.add(widget, expand=True)` lanzaba `TypeError` y un `Frame` no
+  tenía forma de estirar a sus hijos — solo `Box.add()` lo permitía. Ahora
+  `expand=True` aplica el mismo layout que `child.pack(expand=True)`.
+- El layout **se fusiona** con un pack existente: `side`/`fill`/`padx`/
+  `pady`/`anchor` se conservan (un `pack(expand=True)` a secas los
+  resetearía) y los hijos ya posicionados con `grid()`/`place()` no se tocan
+  ni emiten warning (ahí el estiramiento va por `sticky`/tamaño explícito).
+- `expand` se aplica también cuando el hijo ya estaba en el contenedor
+  (p. ej. creado con `parent=frame`), es idempotente y, si altera el HTML,
+  re-renderiza el contenedor una sola vez (camino estructural de 0.4.59).
+- **Docs**: docstring de `Widget.add` (autodoc) y `docs/api.rst` (sección
+  *Reactivity*). **Tests**: `tests/test_add_expand.py` (13);
+  **1272 pasan (3 skip)**.
+
 ## [0.4.59] — 2026-12-09
 
 ### Fixed — `add()`/`remove()`/`pack()` actualizan el DOM (iskg-fix.md #4)
