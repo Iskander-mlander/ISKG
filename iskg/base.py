@@ -1989,7 +1989,10 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         ``change`` or the file list for a ``DropTarget`` ``drop``).
 
         The arity is resolved by trying the data-carrying call first and falling
-        back to a no-arg call, instead of inspecting the signature.
+        back to a no-arg call, instead of inspecting the signature: a
+        ``inspect.signature``-based version shipped in 0.4.3 and was removed
+        because the behaviour must not depend on the callback's signature
+        being introspectable (iskg-fix.md, defecto #9; PLAN_MEJORAS #3).
         """
         try:
             cmd(event_data)

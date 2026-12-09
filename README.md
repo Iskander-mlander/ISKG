@@ -17,6 +17,12 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.67
+
+**`command` documentado y cerrado con tests** — los tres estilos de callback funcionan:
+- `command=save`, `command=lambda: save()` y `command=lambda ev: save(ev)` son válidos: el callback recibe el payload del evento si acepta argumento, y ninguno si no (resuelto en tiempo de llamada, sin inspeccionar firmas).
+- Docstrings de `Button`/`Button.command` + 6 tests de aridad; sin cambios de comportamiento.
+
 ## What's new in 0.4.66
 
 **`widget.app = app`** — fin del hack de asignar el atributo privado:

@@ -36,6 +36,13 @@ class TestButton:
         b._handle_bridge_event("click", None)
         assert calls == [1]
 
+    def test_command_receives_event_data(self):
+        """iskg-fix.md #9: un callback de 1 arg recibe el payload del evento."""
+        calls = []
+        b = Button(text="X", command=lambda ev: calls.append(ev))
+        b._handle_bridge_event("click", {"k": "v"})
+        assert calls == [{"k": "v"}]
+
     def test_variant_css_class(self):
         b = Button(text="Danger", variant="danger")
         html = b._render()

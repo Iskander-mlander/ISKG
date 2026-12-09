@@ -574,6 +574,47 @@ class TestExecuteJs:
             loop.stop()
 
 
+# ── _invoke_command (aridad del command) ───────────────────────────
+
+
+class TestInvokeCommand:
+    """iskg-fix.md #9: ``command`` acepta callbacks de 0 o 1 argumentos."""
+
+    def test_zero_arg_callback_is_called_without_args(self):
+        calls = []
+        w = _ConcreteWidget()
+        w._invoke_command(lambda: calls.append("0"), {"x": 1})
+        assert calls == ["0"]
+
+    def test_one_arg_callback_receives_the_payload(self):
+        calls = []
+        w = _ConcreteWidget()
+        w._invoke_command(lambda ev: calls.append(ev), {"x": 1})
+        assert calls == [{"x": 1}]
+
+    def test_varargs_callback_receives_the_payload(self):
+        calls = []
+        w = _ConcreteWidget()
+        w._invoke_command(lambda *a: calls.append(a), {"x": 1})
+        assert calls == [({"x": 1},)]
+
+    def test_optional_arg_callback_receives_the_payload(self):
+        calls = []
+        w = _ConcreteWidget()
+        w._invoke_command(lambda ev=None: calls.append(ev), {"x": 1})
+        assert calls == [{"x": 1}]
+
+    def test_named_function_without_params(self):
+        calls = []
+
+        def save():
+            calls.append("saved")
+
+        w = _ConcreteWidget()
+        w._invoke_command(save, None)
+        assert calls == ["saved"]
+
+
 # ── _set_font / _set_state ──────────────────────────────────────────
 
 

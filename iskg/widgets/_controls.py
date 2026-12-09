@@ -50,6 +50,11 @@ class Button(Widget):
     (``"sm"``, ``"lg"``), ``image`` (emoji or path to a PNG/SVG/JPG file),
     ``default`` (bool: ``Enter`` activates this button), plus all CSS
     properties from ``_CONFIG_TO_CSS``.
+
+    ``command`` is called with the event payload when the callback accepts
+    an argument, and with no arguments otherwise — so ``command=save``,
+    ``command=lambda: save()`` and ``command=lambda value: save(value)``
+    all work (iskg-fix.md, defecto #9).
     """
 
     _FIRST_POSITIONAL_AS_TEXT = True
@@ -113,6 +118,12 @@ class Button(Widget):
 
     @property
     def command(self) -> Callable | None:
+        """Callback invoked on ``click``/``change``/``drop`` events.
+
+        Receives the event payload if the callback accepts an argument,
+        no arguments otherwise (resolved at call time by
+        ``Widget._invoke_command``).
+        """
         return self._config_dict.get("command")
 
     @command.setter

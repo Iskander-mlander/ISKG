@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.67] — 2026-12-09
+
+### Docs — semántica de `command` cerrada con tests (iskg-fix.md #9)
+
+- **El código ya resolvía el defecto**: `Widget._invoke_command` llama al
+  callback con el payload si acepta argumento y sin argumentos si no —
+  `command=lambda: save()` y `command=lambda ev: save(ev)` funcionan
+  (fallback por `TypeError`, sin `inspect.signature` en el hot path: la
+  versión con `inspect` de 0.4.3 se retiró a propósito, PLAN_MEJORAS #3).
+  Lo que faltaba era fijarlo con tests y documentarlo.
+- **Tests** (+6): `tests/test_base.py::TestInvokeCommand` (callbacks de 0,
+  1, `*args`, parámetro opcional y función con nombre sin params) y
+  `tests/test_widgets_controls.py::test_command_receives_event_data`
+  (integración vía `_handle_bridge_event`).
+- **Docs**: docstring de `Button` (los tres estilos de callback válidos),
+  property `Button.command` y la nota de racional en
+  `Widget._invoke_command`.
+- **1304 pasan (3 skip)**.
+
 ## [0.4.66] — 2026-12-09
 
 ### Added — setter público `Widget.app` (iskg-fix.md #8)
