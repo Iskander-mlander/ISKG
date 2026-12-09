@@ -17,6 +17,13 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.69
+
+**Sustituir e intercambiar hijos sin perder el layout** — nuevos métodos de contenedor:
+- **`container.replace_child(old, new)`**: ocupa el hueco de `old` (posición en la lista **y** celda de grid / side de pack) y re-renderiza el DOM — `remove()` + `add()` perdía ambas cosas. Devuelve `new`.
+- **`container.swap(a, b)`**: intercambia posición **y** layout de dos hijos; las celdas viajan con cada widget.
+- Ambos con `ValueError` si el widget no es hijo directo, y no-ops seguras (`replace_child(a, a)`, `swap(a, a)`).
+
 ## What's new in 0.4.67
 
 **`command` documentado y cerrado con tests** — los tres estilos de callback funcionan:

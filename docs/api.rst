@@ -305,10 +305,12 @@ por capas:
    ``color``/``active``/``size``/``label`` (IndicatorLED), ``src`` (ImageBox),
    etc.
 
-Los cambios **estructurales** — ``add()``/``remove()`` de hijos y
-``pack()``/``grid()``/``place()`` cuando alteran el markup — re-renderizan el
-subárbol del contenedor con ``iskg_replace_widget`` y re-enganchan el JS de
-toda la subárbol (los handlers de los hermanos no se pierden). No hay
+Los cambios **estructurales** — ``add()``/``remove()`` de hijos,
+``replace_child(old, new)``/``swap(a, b)`` (que conservan e intercambian
+la celda de grid o el side de pack del hijo) y
+``pack()``/``grid()``/``place()`` cuando alteran el markup — re-renderizan
+el subárbol del contenedor con ``iskg_replace_widget`` y re-enganchan el JS
+de toda la subárbol (los handlers de los hermanos no se pierden). No hay
 re-render cuando no hay ventana (la construcción espera a ``build_html()``)
 ni cuando el HTML no cambia (un ``pack()`` repetido con los mismos
 argumentos).

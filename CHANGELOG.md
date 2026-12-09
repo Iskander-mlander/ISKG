@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.69] — 2026-12-09
+
+### Added — `replace_child()` y `swap()` (iskg-fix.md #14)
+
+- **`Widget.replace_child(old, new)`**: sustituye un hijo *en su hueco* —
+  posición en la lista **y** layout (modo/parámetros de `pack`/`grid`/
+  `place`, así cae en la misma celda de grid o el mismo side de pack).
+  `remove()` + `add()` no bastaba: eso añadía al final y perdía el layout.
+  Devuelve `new` (contrato de encadenado de `add()`), desengancha `new`
+  de su contenedor anterior si lo tenía y re-renderiza el DOM. `ValueError`
+  si `old` no es hijo directo o `new` ya lo es.
+- **`Widget.swap(first, second)`**: intercambia dos hijos — posición en
+  la lista **y** layout (las celdas/sides viajan con cada widget; la
+  visibilidad `hidden` se queda con cada uno). Re-renderiza el DOM.
+  `ValueError` si alguno no es hijo directo; `swap(a, a)` es no-op.
+- **Docs**: docstrings (autodoc) y párrafo estructural de
+  `docs/api.rst` (*Reactivity*).
+- **Tests**: `tests/test_replace_swap.py` (18 — hueco, transferencia de
+  grid/pack, copia sin alias, no-ops, reparenting, errores, remount y
+  re-enganche de handlers en vivo con `DomWindow`); **1324 pasan (3
+  skip)**.
+
 ## [0.4.68] — 2026-12-09
 
 ### Docs — `force_sync()` documentado como escape hatch del dedup (iskg-fix.md #11)

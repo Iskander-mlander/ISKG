@@ -621,6 +621,98 @@ class Widget:
             if not child._destroyed:
                 self._remount_subtree()
 
+    def replace_child(self, old: Widget, new: Widget) -> Widget:
+        """Replace *old* with *new* in place, keeping the child's slot.
+
+        The new widget takes over *old*'s position in the children list
+        **and** its layout — ``pack``/``grid``/``place`` mode and
+        parameters, so it lands in the same grid cell or pack side — which
+        is what ``remove()`` + ``add()`` cannot do: that sequence appends
+        at the end and drops the layout (iskg-fix.md, defecto #14).
+
+        Args:
+            old: direct child to replace.
+            new: widget taking its place. If it currently belongs to
+                another container it is detached from it first; its own
+                visibility (``hidden``) state is kept as configured.
+
+        Returns:
+            *new*, same chaining contract as :meth:`add`.
+
+        Raises:
+            ValueError: *old* is not a direct child of this widget, or
+                *new* already is one (the splice would list it twice).
+
+        Re-renders the container's subtree in the DOM, like :meth:`add`.
+        """
+        if old not in self._children:
+            raise ValueError(f"replace_child: {old._id} is not a child of {self._id}")
+        if old is new:
+            return new
+        if new in self._children:
+            raise ValueError(f"replace_child: {new._id} is already a child of {self._id}")
+        if new._parent is not None and new._parent is not self:
+            new._parent.remove(new)
+        idx = self._children.index(old)
+        # The slot travels with the layout: copy (not alias) so later
+        # grid()/pack() calls on either widget don't cross-contaminate.
+        new._layout_mode = old._layout_mode
+        new._layout_info = dict(old._layout_info)
+        self._children[idx] = new
+        new._parent = self
+        old._parent = None
+        app = self.app
+        if app is not None:
+            from .app import _HANDLERS
+
+            new._app = app
+            for _, w in new._collect_widgets():
+                w._app = app
+                if isinstance(w, Widget):
+                    _HANDLERS[w._id] = w._handle_bridge_event
+        if not new._destroyed:
+            self._remount_subtree()
+        return new
+
+    def swap(self, first: Widget, second: Widget) -> None:
+        """Exchange two direct children of this widget.
+
+        Both the position in the children list **and** the layout slot
+        (``pack``/``grid``/``place`` mode and parameters) travel with each
+        widget: after ``swap(a, b)`` widget *a* renders where *b* was —
+        grid cells and pack sides are exchanged, not just the DOM order
+        (iskg-fix.md, defecto #14). Visibility (``hidden``) stays with
+        each widget.
+
+        Args:
+            first: a direct child of this widget.
+            second: another direct child of this widget.
+
+        Raises:
+            ValueError: either widget is not a direct child of this
+                widget. Swapping a widget with itself is a no-op.
+
+        Re-renders the container's subtree in the DOM, like :meth:`add`.
+        """
+        if first not in self._children:
+            raise ValueError(f"swap: {first._id} is not a child of {self._id}")
+        if second not in self._children:
+            raise ValueError(f"swap: {second._id} is not a child of {self._id}")
+        if first is second:
+            return
+        i = self._children.index(first)
+        j = self._children.index(second)
+        self._children[i], self._children[j] = second, first
+        first._layout_mode, second._layout_mode = (
+            second._layout_mode,
+            first._layout_mode,
+        )
+        first._layout_info, second._layout_info = (
+            second._layout_info,
+            first._layout_info,
+        )
+        self._remount_subtree()
+
     def pack(
         self,
         side: str = "top",
