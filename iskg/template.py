@@ -360,6 +360,12 @@ BRIDGE_JS = """
             return;
         }
         var type = eventType === 'keyrelease' ? 'keyup' : 'keydown';
+        // A keydown listener only fires while the element has focus, so a
+        // binding installed after the HTML was already rendered must make
+        // the element Tab-reachable itself (the initial render gets
+        // tabindex from Widget.takefocus). Native controls (input, button)
+        // already report tabIndex >= 0 and are left alone.
+        if (el.tabIndex < 0) el.setAttribute('tabindex', '0');
         // One listener per (eventType, key, mods) slot: a widget may bind
         // several keys (e.g. <KeyPress-a> and <KeyPress-b>) and each binding
         // must keep its own listener instead of replacing the previous one.

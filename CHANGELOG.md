@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.4.72] — 2026-12-09
+
+### Fixed — `label.bind("<KeyPress-l>")` ya dispara (limitación conocida #2)
+
+- **Los widgets con key bindings son ahora focoseables**: un `keydown`
+  solo llega al elemento mientras tiene foco, y un `Label`/`Frame` no era
+  enfocable — el binding se instalaba pero nunca se disparaba. Ahora:
+  - **`Widget.takefocus`** devuelve `True` cuando hay key bindings (los
+    bindings mandan sobre un `takefocus=False` explícito: sin foco el
+    callback sería inalcanzable; sin bindings la config se respeta igual).
+  - El HTML lleva `tabindex="0"` (los attrs comunes usan la property) y
+    el widget entra en el **Tab-order** de la app (`_collect_focusable`),
+    además de enfocarse al hacer click (camino `takefocus` ya existente).
+  - **`iskg_bind_key`** (JS) añade `tabindex` al elemento si el binding
+    llega **después** del render (`el.tabIndex < 0` →
+    `setAttribute('tabindex','0')`); los controles nativos (input/button)
+    ya tienen `tabIndex >= 0` y no se tocan.
+- **Docs**: docstring de `Widget.takefocus` con la regla de key bindings.
+- **Tests** (+6 en `tests/test_base.py::TestFocus`): binding fuerza
+  `takefocus`, precedencia sobre `takefocus=False`, config sin bindings
+  intacta, `tabindex` en el HTML, widget en `_collect_focusable()` y el
+  guard de JS en `BRIDGE_JS`; **1343 pasan (3 skip)**.
+
 ## [0.4.71] — 2026-12-09
 
 ### Added — `bind()` avisa de eventos que nadie emite (limitación conocida #1)

@@ -1289,7 +1289,16 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
     @property
     def takefocus(self) -> bool:
         """Whether this widget can receive keyboard focus. Default ``True`` for
-        interactive widgets (Button, Entry, etc.), ``False`` for containers."""
+        interactive widgets (Button, Entry, etc.), ``False`` for containers.
+
+        Widgets with key bindings (``bind("<KeyPress-…>")``) are always
+        focusable: a ``keydown`` listener only fires while the element has
+        focus, so a Label/Frame bound to a key must be reachable by Tab
+        (ACTUAL.md, limitación conocida #2). An explicit ``takefocus``
+        config is honoured when there are no key bindings.
+        """
+        if self._key_bindings:
+            return True
         return self._config_dict.get("takefocus", self._default_takefocus())
 
     @takefocus.setter
@@ -2341,7 +2350,7 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             classes.append("iskg-readonly")
         if self._config_dict.get("draggable"):
             attrs += ' draggable="true"'
-        if self._config_dict.get("takefocus", self._default_takefocus()):
+        if self.takefocus:
             attrs += ' tabindex="0"'
         # Validation state → CSS class so invalid/intermediate styling applies.
         vstate = self._config_dict.get("validation_state")

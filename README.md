@@ -17,6 +17,12 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.72
+
+**Los key bindings funcionan en cualquier widget** — `label.bind("<KeyPress-l>", cb)` ya dispara:
+- Un widget con bindings de tecla es ahora focoseable: `takefocus` devuelve `True`, su HTML lleva `tabindex="0"` y entra en el Tab-order de la app (antes un `Label`/`Frame` nunca recibía el `keydown` por no ser enfocable).
+- Si el binding se añade después del render, el JS lo hace tabulable en el momento; los controles nativos no se tocan.
+
 ## What's new in 0.4.71
 
 **`bind()` ya no falla en silencio** — warning accionable para eventos que nadie emite:

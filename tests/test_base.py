@@ -853,6 +853,53 @@ class TestFocus:
         w._collect_focusable_into(result)
         assert result == []
 
+    # ── limitación #2: key bindings en widgets no focoseables ────────
+
+    def test_key_binding_makes_widget_focusable(self):
+        """Sin foco el listener de keydown nunca dispara: el binding fuerza
+        takefocus (ACTUAL.md, limitación conocida #2)."""
+        w = _ConcreteWidget()  # default takefocus=False
+        assert w.takefocus is False
+        w.bind("<KeyPress-l>", Mock())
+        assert w.takefocus is True
+
+    def test_key_binding_overrides_explicit_takefocus_false(self):
+        """Los keys mandan: un takefocus=False explícito dejaría el
+        binding mudo, así que se ignora mientras haya key bindings."""
+        w = _ConcreteWidget()
+        w.takefocus = False
+        w.bind("<KeyPress-a>", Mock())
+        assert w.takefocus is True
+
+    def test_takefocus_config_kept_without_key_bindings(self):
+        w = _ConcreteWidget()
+        w.takefocus = True
+        assert w.takefocus is True
+        w2 = _ConcreteWidget()
+        assert w2.takefocus is False  # default del widget base
+
+    def test_render_includes_tabindex_with_key_binding(self):
+        w = _ConcreteWidget()
+        assert 'tabindex="0"' not in w._render_attrs()
+        w.bind("<KeyPress-l>", Mock())
+        assert 'tabindex="0"' in w._render_attrs()
+
+    def test_collect_focusable_includes_key_bound_widget(self):
+        """El Tab-order de la app debe alcanzar el widget con keys."""
+        parent = _ConcreteWidget()
+        child = _ConcreteWidget(parent=parent)
+        child.bind("<KeyPress-l>", Mock())
+        assert child in parent._collect_focusable()
+
+    def test_bridge_js_adds_tabindex_on_late_binding(self):
+        """iskg_bind_key hace Tab-reachable al elemento si el binding llega
+        después del render (el HTML inicial ya lleva tabindex por
+        takefocus)."""
+        from iskg.template import BRIDGE_JS
+
+        assert "el.tabIndex < 0" in BRIDGE_JS
+        assert "setAttribute('tabindex'" in BRIDGE_JS
+
 
 # ── hide / show / update ────────────────────────────────────────────
 
