@@ -91,7 +91,9 @@ Id                               Handler
                                  foco Tab/Shift+Tab
 ``__iskg_window__``              ``_handle_window_event`` — eventos de
                                  ventana (``app.bind("resize")``...);
-                                 0.4.54
+                                 0.4.54. Las ventanas secundarias
+                                 (0.4.73) usan ``__iskg_window__:<winId>``
+                                 con su propio handler por ventana
 ===============================  ====================================
 
 Los ids pseudo **nunca** llegan a ``app.bind_all``: ese observador solo
@@ -251,12 +253,16 @@ Drag & drop (HTML5)
 Eventos de ventana (0.4.54)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-- ``iskg_bind_window_event(name, on)`` — habilita/deshabilita un evento de
-  ventana (``resize``, ``wheel``, ``mousemove``...); adjunta el listener
-  la primera vez que se habilita. Python lo emite para cada ``app.bind``
-  de evento de ventana (al construir la página y en caliente).
-- ``iskg_emit_window_event(name, data)`` *(interno)* — emite al puente con
-  el id pseudo ``__iskg_window__`` solo si el nombre está habilitado.
+- ``iskg_bind_window_event(name, on[, winId])`` — habilita/deshabilita un
+  evento de ventana (``resize``, ``wheel``, ``mousemove``...); adjunta el
+  listener la primera vez que se habilita. Python lo emite para cada
+  ``app.bind`` de evento de ventana (al construir la página y en
+  caliente). Con ``winId`` (ventanas secundarias, 0.4.73) las emisiones
+  salen con el id ``__iskg_window__:<winId>`` para que Python despache a
+  la ventana correcta.
+- ``iskg_emit_window_event(name, data[, winId])`` *(interno)* — emite al
+  puente con el id pseudo ``__iskg_window__`` (o ``__iskg_window__:<winId>``)
+  solo si el nombre está habilitado.
 - ``iskg_win_evt_payload(name, e)`` *(interno)* — payload por tipo
   (``resize`` → tamaño, ratón → ``x``/``y``/``button``, ``wheel`` → deltas).
 - ``iskg_owner_widget(el)`` *(interno)* — sube por ``parentElement``

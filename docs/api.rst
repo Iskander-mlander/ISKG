@@ -363,7 +363,9 @@ Hay tres niveles de eventos, de más concreto a más general:
    ``deltaX``/``deltaY``; ``focusin``/``focusout`` → solo ``widget``;
    ``focus``/``blur`` → vacío. Los listeners del lado JS se adjuntan bajo
    demanda: sin bindings no hay tráfico al bridge, y ``mousemove`` se
-   coalesce a un evento por animation frame.
+   coalesce a un evento por animation frame. Con multi-ventana (0.4.73)
+   ``app.bind`` cubre la ventana principal; en una secundaria usa
+   ``win.bind`` (ver *Multi-window* abajo).
 
    .. code-block:: python
 
@@ -390,6 +392,59 @@ Hay tres niveles de eventos, de más concreto a más general:
        @app.bind_all("click")
        def log_click(data):
            print(data["widget"], "clicked at", data.get("x"), data.get("y"))
+
+
+Multi-window (0.4.73)
+----------------------
+
+La ventana principal sigue siendo el propio ``Application`` (``Window``
+sigue siendo alias de ``Application``): para abrir *ventanas adicionales*
+del sistema operativo está
+:meth:`iskg.app.Application.create_window`, que devuelve un
+:class:`iskg.app.AppWindow` con su propio subárbol de widgets, sus
+propios eventos de ventana y su propia geometría.
+
+.. code-block:: python
+
+    from iskg import Application, Frame, Label
+
+    app = Application("Main")
+    app.add(Label("contenido principal"))
+
+    inspector = app.create_window(
+        title="Inspector", width=400, height=600,
+        widgets=[Frame(parent=None)],  # widgets raíz de ESA ventana
+    )
+    inspector.add(Label("solo vive en la ventana Inspector"))
+
+    @inspector.bind("resize")
+    def on_resize(data):
+        print("inspector:", data["width"], data["height"])
+
+    app.run()
+
+Comportamiento:
+
+* **Enrutado por widget**: cada widget conoce su ventana
+  (``Widget._win``) y su JS (``_sync``, ``rerender``, ``execute_js``) va
+  solo a ella. Los eventos del bridge vuelven por id de widget a través
+  del ``js_api`` compartido, así que ``widget.bind``/``app.bind_all``
+  funcionan igual en todas las ventanas.
+* **Añade los widgets antes de materializar**: pásalos en ``widgets=`` o
+  añádelos antes de ``run()``. ``create_window`` *mientras corre* la app
+  materializa al momento — pywebview solo crea ventanas dinámicas desde
+  un hilo no-main, que es donde corren los callbacks de ISKG
+  (``command``, ``bind``, ``after``).
+* **Eventos de ventana con scope**: ``app.bind("resize", ...)`` es de la
+  ventana principal; en una secundaria usa ``win.bind(...)``. Los atajos
+  de tecla globales, el tema y el CSS inyectado se broadcastean a todas
+  las ventanas.
+* **Ciclo de vida**: cerrar una secundaria no cierra la app;
+  ``win.close()`` la cierra desde Python, ``win.closed`` refleja el
+  estado y el JS posterior se descarta. ``app.quit()`` cierra todo.
+* Las propiedades ``title``/``x``/``y``/``width``/``height``/``on_top``/
+  ``fullscreen`` se leen en vivo tras materializar y se aplican
+  inmediatamente (``resize``/``move`` nativos).
 
 
 Debugging

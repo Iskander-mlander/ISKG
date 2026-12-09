@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.4.73] — 2026-12-09
+
+### Added — Multi-ventana: `app.create_window()` (limitación conocida #3)
+
+- **`Application.create_window()` → `AppWindow`** — ventanas OS
+  adicionales con su propio subárbol de widgets, sus propios eventos de
+  ventana (`win.bind("resize", ...)`) y su propia geometría
+  (`title`/`x`/`y`/`width`/`height`/`on_top`/`fullscreen`, leídas en vivo
+  tras materializar). La ventana principal sigue siendo el propio
+  `Application` — el contrato `Window is Application` queda intacto
+  (test incluido).
+- **Enrutado por widget** (`Widget._win`): `_sync`, `rerender`, remount,
+  `execute_js` e `iskg_cleanup` van a la ventana que posee el widget; el
+  sync diferido agrupa por ventana antes de cada `evaluate_js`. Los
+  eventos del bridge vuelven por id de widget vía el `js_api` compartido
+  — `widget.bind`/`app.bind_all` funcionan igual en todas las ventanas.
+- **JS de ventana con scope**: `iskg_bind_window_event(name, on, winId)`
+  emite con id `__iskg_window__:<winId>` (handler por ventana);
+  la ventana principal sigue emitiendo al handler histórico
+  `__iskg_window__` — su salida queda **byte-idéntica** a 0.4.72.
+- **Broadcast app-wide**: tema (`set_theme`/`register_theme`), CSS
+  inyectado (`inject_css`) y atajos de tecla globales se envían a todas
+  las ventanas abiertas.
+- **Ciclo de vida**: `win.close()`/`win.closed` (JS posterior descartado,
+  cierre idempotente), `app.quit()` cierra todas. `create_window` antes
+  de `run()` se materializa junto a la principal; mientras corre se crea
+  al momento (pywebview crea ventanas dinámicas desde hilo no-main —
+  donde corren los callbacks de ISKG: `command`, `bind`, `after`).
+- **Docs**: sección *Multi-window* en `docs/api.rst`; firmas
+  `iskg_bind_window_event`/`iskg_emit_window_event` y tabla de ids pseudo
+  actualizadas en `docs/bridge.rst`.
+- **Tests**: `tests/test_multiwindow.py` +42 (spec vs materialización,
+  enrutado JS, eventos scopeados, broadcast, ciclo de vida, paridad
+  single-window); **1385 pasan (3 skip)**.
+
 ## [0.4.72] — 2026-12-09
 
 ### Fixed — `label.bind("<KeyPress-l>")` ya dispara (limitación conocida #2)

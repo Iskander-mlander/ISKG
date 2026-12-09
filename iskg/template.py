@@ -926,10 +926,12 @@ BRIDGE_JS = """
     // ── Window-level events (0.4.54) ─────────────────────────────────────
     // app.bind("resize"|"mousemove"|"wheel"|...) subscribes at the
     // application level (Tk's root-window bindings). Python renders
-    // iskg_bind_window_event(<name>, 1) for every binding when the page is
-    // built, and again when a binding is added while running. Listeners
-    // attach lazily on the first enable, so a page with no window bindings
-    // generates no bridge traffic at all.
+    // iskg_bind_window_event(<name>, 1[, winId]) for every binding when the
+    // page is built, and again when a binding is added while running. The
+    // optional winId makes secondary windows (AppWindow) emit under
+    // "__iskg_window__:<winId>" so Python dispatches to the right window.
+    // Listeners attach lazily on the first enable, so a page with no window
+    // bindings generates no bridge traffic at all.
     window._iskg_window_events = window._iskg_window_events || {};
     window._iskg_window_handlers = window._iskg_window_handlers || {};
     window._iskg_win_evt_defs = {
@@ -979,11 +981,15 @@ BRIDGE_JS = """
                          button: e.button || 0, widget: w };
         }
     };
-    window.iskg_emit_window_event = function(name, data) {
+    window.iskg_emit_window_event = function(name, data, winId) {
         if (!window._iskg_window_events[name]) return;
-        iskg_bridge_event("__iskg_window__", name, JSON.stringify(data));
+        // Secondary windows (AppWindow) route to their own Python handler
+        // through a suffixed id; the main window keeps the plain id so
+        // existing single-window behaviour is byte-identical.
+        iskg_bridge_event(winId ? "__iskg_window__:" + winId : "__iskg_window__",
+                          name, JSON.stringify(data));
     };
-    window.iskg_bind_window_event = function(name, on) {
+    window.iskg_bind_window_event = function(name, on, winId) {
         var def = window._iskg_win_evt_defs[name];
         if (!def) return false;
         if (on) window._iskg_window_events[name] = true;
@@ -1004,12 +1010,12 @@ BRIDGE_JS = """
                     scheduled = false;
                     var ev = latest;
                     latest = null;
-                    if (ev) window.iskg_emit_window_event(name, window.iskg_win_evt_payload(name, ev));
+                    if (ev) window.iskg_emit_window_event(name, window.iskg_win_evt_payload(name, ev), winId);
                 });
             };
         } else {
             handler = function(e) {
-                window.iskg_emit_window_event(name, window.iskg_win_evt_payload(name, e));
+                window.iskg_emit_window_event(name, window.iskg_win_evt_payload(name, e), winId);
             };
         }
         window._iskg_window_handlers[name] = handler;

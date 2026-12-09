@@ -27,7 +27,7 @@ if os.name == "posix":
     os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
     os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
-from .base import Widget, _call_callback_safely
+from .base import Widget, _call_callback_safely, _new_id
 from .template import build_html
 from .theme import IFAZ_CSS
 
@@ -241,6 +241,359 @@ class SyncBatch:
         self._app._end_sync_batch()
 
 
+# ── Multi-window support (0.4.73) ─────────────────────────────────────
+
+
+def _eval_js_on(pw_window: Any, js: str, *, debug: bool) -> None:
+    """Run ``js`` on a pywebview window, tracing success and failure."""
+    _trace_record("js-out", bytes=len(js), js=_trace_snippet(js))
+    try:
+        pw_window.evaluate_js(js)
+    except Exception as exc:
+        _trace_record("js-error", error=f"{type(exc).__name__}: {exc}")
+        # Always surface the failure so a silent UI freeze is at least
+        # diagnosable. Debug mode adds a full traceback.
+        import sys
+
+        print(
+            f"[ISKG:js] evaluate_js failed: {type(exc).__name__}: {exc}",
+            file=sys.stderr,
+        )
+        if debug:
+            import traceback
+
+            traceback.print_exc(file=sys.stderr)
+
+
+def _dispatch_window_event(
+    bindings: dict[str, list[Callable]], event_name: str, event_data: Any
+) -> None:
+    """Decode a bridge window-event payload and fire the bound callbacks.
+
+    Shared by :meth:`Application._handle_window_event` (main window) and
+    :meth:`AppWindow._handle_window_event` (secondary windows) so both
+    dispatch exactly the same way.
+    """
+    data: Any = event_data
+    if isinstance(data, str):
+        # JS JSON.stringify's the payload; unwrap leniently like
+        # _handle_global_event in case the bridge hands it over encoded.
+        try:
+            data = json.loads(data)
+        except ValueError:
+            data = None
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        data = {"data": data}
+    for cb in list(bindings.get(event_name, ())):
+        cb(dict(data))
+
+
+class AppWindow:
+    """A secondary native window (multi-window support, 0.4.73).
+
+    Created via :meth:`Application.create_window`. The main window stays
+    owned by the :class:`Application` itself (``Window is Application`` is
+    unchanged); an ``AppWindow`` is an *additional* OS window with its own
+    widget subtree, its own window-event bindings and its own geometry::
+
+        inspector = app.create_window(title="Inspector", widgets=[tree])
+        inspector.bind("resize", lambda d: print(d["width"]))
+
+    Lifecycle: before :meth:`Application.run` the window only holds its
+    creation spec — ``run()`` materialises every registered window together
+    with the main one (pywebview shows all windows created before
+    ``start()``). Windows created while the app is running materialise
+    immediately; pywebview creates those on the fly only from a non-main
+    thread, which is where ISKG callbacks run (``command``, ``bind``,
+    ``after``).
+
+    Widgets added here route their JS to this window only (``Widget._win``);
+    bridge events come back through the shared ``js_api`` and are dispatched
+    globally by widget id, so ``bind()`` and ``_handle_bridge_event`` behave
+    identically in every window.
+    """
+
+    def __init__(
+        self,
+        app: Application,
+        *,
+        title: str = "ISKG",
+        width: int = 800,
+        height: int = 600,
+        x: int | None = None,
+        y: int | None = None,
+        on_top: bool = False,
+        fullscreen: bool = False,
+        min_size: tuple[int, int] | None = None,
+        resizable: bool = True,
+        frameless: bool = False,
+        hidden: bool = False,
+        confirm_close: bool = False,
+    ) -> None:
+        self._app = app
+        self._id = _new_id()
+        self._title = title
+        self._width = width
+        self._height = height
+        self._x = x
+        self._y = y
+        self._on_top = on_top
+        self._fullscreen = fullscreen
+        self._min_size = min_size
+        self._resizable = resizable
+        self._frameless = frameless
+        self._hidden = hidden
+        self._confirm_close = confirm_close
+        self._roots: list[Widget] = []
+        # Window-event bindings (resize/move/focus/...) scoped to THIS
+        # window — unlike Application._window_bindings (main window only).
+        self._bindings: dict[str, list[Callable]] = {}
+        # pywebview Window once materialised (a _TestWindow when headless).
+        self._pw_window: Any = None
+        self._closed = False
+        # Window events from this window's document emit under this id so
+        # Python can tell which native window they came from.
+        self._handler_id = f"__iskg_window__:{self._id}"
+        _HANDLERS[self._handler_id] = self._handle_window_event
+
+    # ── widget tree ──────────────────────────────────────────────────
+
+    def add(self, widget: Widget) -> Widget:
+        """Add a root widget (and its subtree) to this window.
+
+        Same contract as :meth:`Application.add`: add before the window is
+        materialised (before ``run()``, or pass ``widgets=`` to
+        :meth:`Application.create_window` for windows opened while running).
+        """
+        if widget not in self._roots:
+            self._roots.append(widget)
+            widget._app = self._app
+            widget._win = self
+            for _, w in widget._collect_widgets():
+                if isinstance(w, Widget):
+                    w._app = self._app
+                    w._win = self
+            self._app._register_root(widget)
+        return widget
+
+    def remove(self, widget: Widget) -> None:
+        """Unregister a root widget (and its children) from this window."""
+        if widget in self._roots:
+            self._roots.remove(widget)
+            for _, w in widget._collect_widgets():
+                if isinstance(w, Widget):
+                    _HANDLERS.pop(w._id, None)
+                    w._win = None
+
+    # ── window events (scoped to this window) ────────────────────────
+
+    def bind(self, event: str, callback: Callable | None = None) -> Callable:
+        """Bind a window event for THIS window (resize/move/focus/...).
+
+        Accepts the same window-event names and aliases as
+        :meth:`Application.bind` (``resize``, ``<Configure>``, ``mousemove``,
+        ``wheel``/``<MouseWheel>``, ``focusin``...), but the callback only
+        fires for activity in this window. Key shortcuts are
+        application-global and are delegated to
+        :meth:`Application.bind`.
+
+        May be used as a decorator.
+        """
+        if callback is None:
+
+            def deco(fn: Callable) -> Callable:
+                self.bind(event, fn)
+                return fn
+
+            return deco
+        name = Application._normalize_window_event(event)
+        if name is None:
+            # Not a window event: key shortcuts are app-global (they fire
+            # regardless of which native window has focus).
+            return self._app.bind(event, callback)
+        self._bindings.setdefault(name, []).append(callback)
+        if self._app._window is not None and not self._closed:
+            self._eval_js(f'iskg_bind_window_event("{name}",1,"{self._id}");')
+        return callback
+
+    def _render_window_events_js(self) -> str:
+        """JS enabling the window events bound before materialisation."""
+        return "".join(
+            f'iskg_bind_window_event("{name}",1,"{self._id}");\n' for name in self._bindings
+        )
+
+    def _handle_window_event(self, event_name: str, event_data: Any) -> str | None:
+        """Dispatch a window event to the callbacks bound on this window."""
+        _dispatch_window_event(self._bindings, event_name, event_data)
+        return None
+
+    # ── geometry / state (live once materialised) ────────────────────
+
+    @property
+    def title(self) -> str:
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                return str(pw.title)
+        return self._title
+
+    @title.setter
+    def title(self, value: str) -> None:
+        self._title = value
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                pw.title = value
+
+    @property
+    def x(self) -> int | None:
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                return int(pw.x)
+        return self._x
+
+    @x.setter
+    def x(self, value: int | None) -> None:
+        self._x = value
+        if value is not None and self._y is not None:
+            self._move(value, self._y)
+
+    @property
+    def y(self) -> int | None:
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                return int(pw.y)
+        return self._y
+
+    @y.setter
+    def y(self, value: int | None) -> None:
+        self._y = value
+        if value is not None and self._x is not None:
+            self._move(self._x, value)
+
+    @property
+    def width(self) -> int:
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                return int(pw.width)
+        return self._width
+
+    @width.setter
+    def width(self, value: int) -> None:
+        self._width = value
+        self._resize(value, self._height)
+
+    @property
+    def height(self) -> int:
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                return int(pw.height)
+        return self._height
+
+    @height.setter
+    def height(self, value: int) -> None:
+        self._height = value
+        self._resize(self._width, value)
+
+    @property
+    def on_top(self) -> bool:
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                return bool(pw.on_top)
+        return self._on_top
+
+    @on_top.setter
+    def on_top(self, value: bool) -> None:
+        self._on_top = value
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                pw.on_top = value
+
+    @property
+    def fullscreen(self) -> bool:
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                return bool(pw.fullscreen)
+        return self._fullscreen
+
+    @fullscreen.setter
+    def fullscreen(self, value: bool) -> None:
+        self._fullscreen = value
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                pw.fullscreen = value
+
+    @property
+    def closed(self) -> bool:
+        """True once the native window has been closed (by the user or
+        :meth:`close`)."""
+        return self._closed
+
+    def _move(self, x: int, y: int) -> None:
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                pw.move(x, y)
+
+    def _resize(self, width: int, height: int) -> None:
+        pw = self._pw_window
+        if pw is not None and not self._closed:
+            with contextlib.suppress(Exception):
+                pw.resize(width, height)
+
+    # ── lifecycle ────────────────────────────────────────────────────
+
+    def close(self) -> None:
+        """Close this window. The application keeps running while any
+        other window (including the main one) is still open."""
+        if self._closed:
+            return
+        self._closed = True
+        pw = self._pw_window
+        if pw is not None:
+            with contextlib.suppress(Exception):
+                pw.destroy()
+
+    def _mark_closed(self, *_args: Any) -> None:
+        """``events.closed`` hook — the user closed the native window."""
+        self._closed = True
+
+    def _track_move(self, *_args: Any) -> None:
+        pw = self._pw_window
+        if pw is not None:
+            with contextlib.suppress(Exception):
+                self._x = int(pw.x)
+                self._y = int(pw.y)
+
+    def _track_resize(self, *_args: Any) -> None:
+        pw = self._pw_window
+        if pw is not None:
+            with contextlib.suppress(Exception):
+                self._width = int(pw.width)
+                self._height = int(pw.height)
+
+    # ── JS ───────────────────────────────────────────────────────────
+
+    def _eval_js(self, js: str) -> None:
+        if self._closed or self._pw_window is None or not self._app._running:
+            return
+        _eval_js_on(self._pw_window, js, debug=getattr(self._app, "_debug", False))
+
+    def execute_js(self, js: str) -> None:
+        """Execute arbitrary JavaScript in this window."""
+        self._eval_js(js)
+
+
 class Application:
     """Main application entry point.
 
@@ -337,7 +690,11 @@ class Application:
         self._on_close_callbacks: list[Callable] = []
         self._event_handlers: dict[str, list[Callable]] = {}
         self._window: Any = None
-        self._deferred_sync: list[str] = []
+        # Secondary native windows created via create_window() (multi-window,
+        # 0.4.73). The main window stays self._window; this list only holds
+        # the AppWindow handles.
+        self._windows: list[AppWindow] = []
+        self._deferred_sync: list[tuple[str, AppWindow | None]] = []
         self._pending_js: list[str] = []
         self._sync_lock = threading.Lock()
         self._sync_batch_depth = 0
@@ -375,26 +732,40 @@ class Application:
         # Global undo/redo stack shared by widgets that bind to it.
         self._undo_stack: Any = None
 
-    def add(self, widget: Widget) -> Widget:
+    def add(self, widget: Widget, window: AppWindow | None = None) -> Widget:
         """Register a root-level widget with the application.
 
         Widgets must be added to the app before ``run()`` is called.
+
+        Args:
+            widget: root widget to register.
+            window: optional :class:`AppWindow` that owns the widget — the
+                subtree renders in that native window instead of the main
+                one (equivalent to ``window.add(widget)``).
         """
+        if window is not None:
+            return window.add(widget)
         if widget not in self._root_widgets:
             self._root_widgets.append(widget)
-            widget._app = self
-            for _, w in widget._collect_widgets():
-                w._app = self
-                if isinstance(w, Widget):
-                    _HANDLERS[w._id] = w._handle_bridge_event
-                    # Prime the per-widget style cache from the initial
-                    # HTML so the first _sync() after mount does not
-                    # re-emit bytes that are already in the DOM.
-                    w._prime_style_cache()
-                    if self._default_button_id is None and getattr(w, "_is_default_button", False):
-                        self._default_button_id = w._id
-            self.emit("widget-created", widget._id)
+            self._register_root(widget)
         return widget
+
+    def _register_root(self, widget: Widget) -> None:
+        """Shared bookkeeping for a newly added root subtree (main or
+        secondary window): app pointer, bridge handlers, style cache and
+        default-button discovery."""
+        widget._app = self
+        for _, w in widget._collect_widgets():
+            w._app = self
+            if isinstance(w, Widget):
+                _HANDLERS[w._id] = w._handle_bridge_event
+                # Prime the per-widget style cache from the initial
+                # HTML so the first _sync() after mount does not
+                # re-emit bytes that are already in the DOM.
+                w._prime_style_cache()
+                if self._default_button_id is None and getattr(w, "_is_default_button", False):
+                    self._default_button_id = w._id
+        self.emit("widget-created", widget._id)
 
     def remove(self, widget: Widget) -> None:
         """Unregister a root-level widget and all its children."""
@@ -404,6 +775,92 @@ class Application:
             for _, w in widget._collect_widgets():
                 if isinstance(w, Widget):
                     _HANDLERS.pop(w._id, None)
+
+    def create_window(
+        self,
+        *,
+        title: str = "ISKG",
+        widgets: list[Widget] | None = None,
+        **kwargs: Any,
+    ) -> AppWindow:
+        """Create an additional native window (multi-window, 0.4.73).
+
+        The main window remains the :class:`Application` itself; this opens
+        a *secondary* OS window with its own widget subtree, window events
+        and geometry::
+
+            inspector = app.create_window(title="Inspector", widgets=[tree])
+            inspector.bind("resize", lambda d: print(d["width"]))
+
+        Windows created before :meth:`run` are materialised together with
+        the main one (pywebview shows every window created before
+        ``start()``). Windows created while running materialise
+        immediately — pywebview creates those on the fly only from a
+        non-main thread, which is where ISKG callbacks run (``command``,
+        ``bind``, ``after``).
+
+        Args:
+            title: native window title.
+            widgets: root widgets for the window. Pass them here (or add
+                them before ``run()``) — adding *after* the window is open
+                registers the tree but does not mount it, same as
+                :meth:`add`.
+            **kwargs: forwarded to :class:`AppWindow` — ``width``,
+                ``height``, ``x``, ``y``, ``on_top``, ``fullscreen``,
+                ``min_size``, ``resizable``, ``frameless``, ``hidden``,
+                ``confirm_close``.
+
+        Returns:
+            The new :class:`AppWindow` handle.
+        """
+        win = AppWindow(self, title=title, **kwargs)
+        self._windows.append(win)
+        for w in widgets or ():
+            win.add(w)
+        # _window is None until run()/test_loop() opens the first window;
+        # then creation happens immediately (or at run() for early specs).
+        if self._window is not None:
+            self._materialize_window(win)
+        return win
+
+    def _materialize_window(self, win: AppWindow) -> None:
+        """Create the pywebview window for *win* (idempotent)."""
+        if win._closed or win._pw_window is not None:
+            return
+        if self._headless:
+            win._pw_window = _TestWindow()
+            return
+        import webview
+
+        kwargs: dict[str, Any] = dict(
+            title=win._title,
+            html=self._build_window_html(win),
+            js_api=_JSAPI_INSTANCE,
+            width=win._width,
+            height=win._height,
+            on_top=win._on_top,
+            fullscreen=win._fullscreen,
+            resizable=win._resizable,
+            frameless=win._frameless,
+            hidden=win._hidden,
+            confirm_close=win._confirm_close,
+        )
+        if win._x is not None:
+            kwargs["x"] = win._x
+        if win._y is not None:
+            kwargs["y"] = win._y
+        if win._min_size is not None:
+            kwargs["min_size"] = win._min_size
+        pw = webview.create_window(**kwargs)
+        win._pw_window = pw
+        # Track native state so geometry/title stay accurate after the
+        # user moves/resizes/closes the window by hand.
+        with contextlib.suppress(Exception):
+            pw.events.closed += win._mark_closed
+        with contextlib.suppress(Exception):
+            pw.events.moved += win._track_move
+        with contextlib.suppress(Exception):
+            pw.events.resized += win._track_resize
 
     def on_close(self, callback: Callable) -> None:
         """Register a callback to call when the window is closed."""
@@ -545,20 +1002,7 @@ class Application:
 
     def _handle_window_event(self, event_name: str, event_data: Any) -> str | None:
         """Dispatch a window-level event to every callback bound to it."""
-        data: Any = event_data
-        if isinstance(data, str):
-            # JS JSON.stringify's the payload; unwrap leniently like
-            # _handle_global_event in case the bridge hands it over encoded.
-            try:
-                data = json.loads(data)
-            except ValueError:
-                data = None
-        if data is None:
-            data = {}
-        if not isinstance(data, dict):
-            data = {"data": data}
-        for cb in list(self._window_bindings.get(event_name, ())):
-            cb(dict(data))
+        _dispatch_window_event(self._window_bindings, event_name, event_data)
         return None
 
     def bind_all(self, event: str, callback: Callable | None = None) -> Callable:
@@ -648,7 +1092,8 @@ class Application:
         ]
         self._global_key_bindings.append(entry)
         if self._running and self._window:
-            self._eval_js(self._render_one_global_key_js(parsed))
+            # Shortcuts are app-wide: every open window must listen.
+            self._broadcast_js(self._render_one_global_key_js(parsed))
 
     def _global_key_js(self, parsed: dict[str, Any]) -> str:
         mods = {}
@@ -969,6 +1414,12 @@ class Application:
             # toasts) executes once the DOM is ready.
             self._window.events.loaded += self._flush_pending_js
 
+        # Secondary windows registered via create_window() before run():
+        # pywebview shows every window created before start() together with
+        # the main one.
+        for win in self._windows:
+            self._materialize_window(win)
+
         saved = os.dup(2)
         self._saved_stderr = saved
         if self._stderr_log or not self._debug:
@@ -1119,8 +1570,17 @@ class Application:
 
     def _build_html(self, extra_js: str = "") -> str:
         extra_js = self._render_global_keys_js() + self._render_window_events_js() + extra_js
+        return self._render_page(self._root_widgets, extra_js)
+
+    def _build_window_html(self, win: AppWindow, extra_js: str = "") -> str:
+        """HTML for a secondary window: its own roots and its own window
+        events (global key shortcuts are shared app-wide)."""
+        extra_js = self._render_global_keys_js() + win._render_window_events_js() + extra_js
+        return self._render_page(win._roots, extra_js)
+
+    def _render_page(self, root_widgets: list[Widget], extra_js: str) -> str:
         html = build_html(
-            self._root_widgets,
+            root_widgets,
             IFAZ_CSS,
             extra_js=extra_js,
             extra_css=self._extra_css,
@@ -1134,25 +1594,32 @@ class Application:
             html = html.replace('<div id="iskg-vignette"></div>', "")
         return html
 
-    def _eval_js(self, js: str) -> None:
+    def _eval_js(self, js: str, win: AppWindow | None = None) -> None:
+        """Run ``js`` in the main window, or in *win* when given.
+
+        Widgets pass their owning :class:`AppWindow` (``Widget._win``) so
+        multi-window apps route updates to the right native window; with
+        ``win=None`` the behaviour is exactly the single-window one.
+        """
+        if win is not None:
+            win._eval_js(js)
+            return
         if self._window and self._running:
-            _trace_record("js-out", bytes=len(js), js=_trace_snippet(js))
-            try:
-                self._window.evaluate_js(js)
-            except Exception as exc:
-                _trace_record("js-error", error=f"{type(exc).__name__}: {exc}")
-                # Always surface the failure so a silent UI freeze is at
-                # least diagnosable. Debug mode adds a full traceback.
-                import sys
+            # getattr: test stubs (e.g. dialogs) emulate an Application
+            # without the private attr — same tolerance the old inline
+            # error handler had.
+            _eval_js_on(self._window, js, debug=getattr(self, "_debug", False))
 
-                print(
-                    f"[ISKG:js] evaluate_js failed: {type(exc).__name__}: {exc}",
-                    file=sys.stderr,
-                )
-                if self._debug:
-                    import traceback
+    def _broadcast_js(self, js: str) -> None:
+        """Run ``js`` in the main window and every open secondary window.
 
-                    traceback.print_exc(file=sys.stderr)
+        App-wide state (theme, global key shortcuts, injected CSS) must
+        look the same in every window; per-widget updates route
+        individually through ``Widget._win`` instead.
+        """
+        self._eval_js(js)
+        for win in self._windows:
+            win._eval_js(js)
 
     # ── Sync batching (opt-in) ────────────────────────────────────────
     # Multiple rapid `_sync()` calls (e.g. a progress pipeline that ticks at
@@ -1165,9 +1632,10 @@ class Application:
         """Context manager that batches `_sync` JS until the block exits."""
         return SyncBatch(self)
 
-    def _defer_sync(self, js: str) -> None:
+    def _defer_sync(self, js: str, win: AppWindow | None = None) -> None:
+        """Queue widget-sync JS for *win* (None = the main window)."""
         with self._sync_lock:
-            self._deferred_sync.append(js)
+            self._deferred_sync.append((js, win))
             batch = self._sync_batch_depth > 0
         if not batch:
             self._flush_sync()
@@ -1176,8 +1644,18 @@ class Application:
         with self._sync_lock:
             if not self._deferred_sync:
                 return
-            chunks_in = self._deferred_sync
+            items = self._deferred_sync
             self._deferred_sync = []
+        # evaluate_js is per-window: group the queued statements by target
+        # window (first-seen order) so each window gets one coalesced run.
+        order: list[AppWindow | None] = []
+        by_win: dict[Any, list[str]] = {}
+        for js, win in items:
+            if win not in by_win:
+                order.append(win)
+                by_win[win] = [js]
+            else:
+                by_win[win].append(js)
         # Group JS statements into chunks no larger than MAX_CHUNK_BYTES
         # before forwarding to webview: a single evaluate_js() of many MB
         # of concatenated statements can stall the JS thread and trip a
@@ -1185,23 +1663,24 @@ class Application:
         # each round-trip cheap and matches the per-eval cost of a
         # single statement.
         MAX_CHUNK = 64 * 1024
-        current: list[str] = []
-        current_size = 0
-        for js in chunks_in:
-            piece_size = len(js) + 1  # +1 for the trailing ";"
-            if current and current_size + piece_size > MAX_CHUNK:
+        for win in order:
+            current: list[str] = []
+            current_size = 0
+            for js in by_win[win]:
+                piece_size = len(js) + 1  # +1 for the trailing ";"
+                if current and current_size + piece_size > MAX_CHUNK:
+                    joined = ";".join(current)
+                    if joined:
+                        self._eval_js(joined, win=win)
+                    current = [js]
+                    current_size = piece_size
+                else:
+                    current.append(js)
+                    current_size += piece_size
+            if current:
                 joined = ";".join(current)
                 if joined:
-                    self._eval_js(joined)
-                current = [js]
-                current_size = piece_size
-            else:
-                current.append(js)
-                current_size += piece_size
-        if current:
-            joined = ";".join(current)
-            if joined:
-                self._eval_js(joined)
+                    self._eval_js(joined, win=win)
 
     def _begin_sync_batch(self) -> None:
         with self._sync_lock:
@@ -1370,7 +1849,7 @@ class Application:
 
         resolve_theme(name)
         self._theme_name = name
-        self._eval_js(theme_js(name))
+        self._broadcast_js(theme_js(name))
         self.emit("theme-changed", name)
         return self
 
@@ -1409,7 +1888,7 @@ class Application:
         THEMES[name] = dict(overrides)
         import json
 
-        self._eval_js(f"iskg_register_themes({json.dumps({name: overrides})});")
+        self._broadcast_js(f"iskg_register_themes({json.dumps({name: overrides})});")
         return self
 
     def execute_js(self, js_code: str) -> Application:
@@ -1458,7 +1937,7 @@ class Application:
             css: a raw CSS string (e.g. ``"body { background: #000; }"``).
         """
         escaped = css.replace("</style>", "<\\/style>")
-        self._eval_js(
+        self._broadcast_js(
             "(function(){"
             "var s=document.getElementById('iskg-user-css');"
             "if(!s){s=document.createElement('style');s.id='iskg-user-css';"
@@ -1502,6 +1981,10 @@ class Application:
             # Clean up all global JS listeners (breakpoints, gestures, DnD, keys, etc.)
             if self._running:
                 self._eval_js("iskg_cleanup_global();")
+        # Secondary windows die with the app as well (idempotent: user
+        # closes are already flagged by their events.closed hook).
+        for win in self._windows:
+            win.close()
         self._running = False
         # Wake up the after-worker thread so it can exit cleanly.
         self._after_queue.put(self._after_shutdown_sentinel)
@@ -1831,6 +2314,10 @@ class Application:
         self._running = True
         self._headless = True
         self._window = _TestWindow()
+        # Secondary windows get their own recorder so tests can assert on
+        # the JS each window received (win._pw_window.js_calls).
+        for win in self._windows:
+            self._materialize_window(win)
         self._refresh_window_min()
         self._flush_pending_js()
         return TestLoop(self)

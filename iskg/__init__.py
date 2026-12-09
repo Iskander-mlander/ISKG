@@ -18,7 +18,7 @@ from .debug import (
 from .widgets._advanced import render_markdown
 
 __version__ = VERSION
-from .app import Application, TestLoop, Window
+from .app import Application, AppWindow, TestLoop, Window
 from .base import PadValue, Widget
 from .i18n import (
     Translator,
@@ -205,6 +205,7 @@ __all__ = [
     "showerror",
     "showquestion",
     "Application",
+    "AppWindow",
     "Window",
     "TestLoop",
     "Box",

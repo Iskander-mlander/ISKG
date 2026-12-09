@@ -17,6 +17,13 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.73
+
+**Multi-ventana** — ventanas OS adicionales con widgets propios:
+- `app.create_window(title="Inspector", widgets=[tree])` devuelve un `AppWindow` con su subárbol de widgets, sus eventos de ventana (`win.bind("resize", ...)`) y geometría en vivo; cerrar una secundaria no cierra la app.
+- Cada widget enruta su JS a su ventana (`_sync`, `rerender`, `execute_js`); tema, CSS inyectado y atajos globales se broadcastean a todas.
+- `Window = Application` sigue intacto: la ventana principal no cambia.
+
 ## What's new in 0.4.72
 
 **Los key bindings funcionan en cualquier widget** — `label.bind("<KeyPress-l>", cb)` ya dispara:

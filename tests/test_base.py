@@ -531,7 +531,8 @@ class TestEvalJs:
         w._app = Mock()
         w._app._running = True
         w._eval_js("some_js()")
-        w._app._eval_js.assert_called_once_with("some_js()")
+        # win=None → routed to the main window (multi-window, 0.4.73)
+        w._app._eval_js.assert_called_once_with("some_js()", win=None)
 
     def test_eval_js_no_app(self):
         w = _ConcreteWidget()

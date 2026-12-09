@@ -494,6 +494,10 @@ class Widget:
         self._key_bindings: list[dict[str, Any]] = []
         self._destroyed: bool = False
         self._app: Any = None
+        # AppWindow that owns this subtree (None = the main window). Set by
+        # Application.create_window()/AppWindow.add() so _eval_js routes JS
+        # to the right native window (multi-window, 0.4.73).
+        self._win: Any = None
         self._textvariable: Any = None
         self._variable: Any = None
         self._last_sync_js: str = ""
@@ -1105,7 +1109,7 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
     def _eval_js(self, js: str) -> None:
         app = self.app
         if app and app._running:
-            app._eval_js(js)
+            app._eval_js(js, win=getattr(self, "_win", None))
 
     def _set_font(self, v: Any) -> None:
         if isinstance(v, str):
@@ -1529,7 +1533,7 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             return
         js = self._build_rerender_js()
         self._last_sync_js = js
-        self._app._defer_sync(js)
+        self._app._defer_sync(js, win=getattr(self, "_win", None))
 
     def execute_js(self, js_code: str) -> Widget:
         """Run arbitrary JavaScript in the widget's window.
@@ -1647,7 +1651,7 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             return
         js = target._build_replace_subtree_js()
         target._last_sync_js = js
-        app._defer_sync(js)
+        app._defer_sync(js, win=getattr(target, "_win", None))
 
     def _mount_in_dom(self) -> None:
         """Insert this widget into the DOM by re-rendering its mounted ancestor.
@@ -2204,7 +2208,10 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             self._parent.remove(self)
         if app and app._running:
             with contextlib.suppress(Exception):
-                app._eval_js(f'iskg_cleanup("{self._id}");')
+                app._eval_js(
+                    f'iskg_cleanup("{self._id}");',
+                    win=getattr(self, "_win", None),
+                )
         if app:
             app._widget_destroyed(self._id)
 
@@ -2223,7 +2230,7 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         combined = ";".join(p for p in (update_js, style_js, attr_js) if p)
         if combined and combined != self._last_sync_js:
             self._last_sync_js = combined
-            self._app._defer_sync(combined)
+            self._app._defer_sync(combined, win=getattr(self, "_win", None))
 
     def force_sync(self) -> Widget:
         """Forzar una re-sincronización del widget con el DOM.
