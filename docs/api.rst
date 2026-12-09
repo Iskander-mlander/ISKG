@@ -226,7 +226,13 @@ por capas:
    estado (``iskg-readonly``, ``iskg-invalid``) viajan en ``data-iskg-class``
    y el puente las fusiona en ``classList`` al cargar: HTML se queda con el
    primer ``class`` de la etiqueta.
-3. **Visibilidad**: el setter ``visible`` usa ``iskg_set_visible``.
+3. **Visibilidad**: el setter ``visible`` usa ``iskg_set_visible``. Si el
+   widget estaba oculto desde el arranque, ``Frame(skip_hidden=True)``
+   (default) lo omite del HTML y no hay elemento que alternar: en ese caso
+   ``show()`` sondea el DOM y vuelve a renderizar el ancestro montado más
+   profundo (``iskg_replace_widget`` + re-enganche de los handlers de la
+   subárbol), insertando el widget. ``config(visible=...)`` sigue el mismo
+   camino, así que ``hidden`` queda sincronizado con el DOM.
 4. **Por widget** (``_render_update_js``): props semánticas — ``text``
    (Button/Entry/Label/Text/RichText/IconLabel/StatusBar), ``value``
    (Slider/SpinBox/ProgressBar/LEDDisplay/RadialGauge), ``checked``

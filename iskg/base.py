@@ -740,10 +740,9 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
                 self._set_class_toggle(key, bool(v))
             elif key == "visible":
                 _validate_config_type("visible", v)
-                if v:
-                    self._eval_js(f'iskg_set_visible("{self._id}",true);')
-                else:
-                    self._eval_js(f'iskg_set_visible("{self._id}",false);')
+                # Go through the property so ``hidden`` stays in sync with the
+                # DOM (and so an omitted widget gets mounted, defecto #3).
+                self.visible = v
             elif key == "font":
                 self._set_font(v)
             elif key in ("textvariable", "text-variable"):
@@ -970,7 +969,14 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
 
     @visible.setter
     def visible(self, value: bool) -> None:
+        value = bool(value)
+        was_hidden = bool(self._config_dict.get("hidden", False))
         self._config_dict["hidden"] = not value
+        # ``Frame(skip_hidden=True)`` (the default) omits hidden children from
+        # the HTML entirely, so there is no element for iskg_set_visible to
+        # toggle: mounting is required before the widget can be shown.
+        if value and was_hidden and not self._is_in_dom():
+            self._mount_in_dom()
         self._eval_js(f'iskg_set_visible("{self._id}",{str(value).lower()});')
 
     @property
@@ -1233,6 +1239,101 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
         js = self._build_rerender_js()
         self._last_sync_js = js
         self._app._defer_sync(js)
+
+    # ── Mounting widgets that were omitted from the HTML ──────────────
+    # ``Frame(skip_hidden=True)`` (the default) leaves hidden children out of
+    # the rendered HTML, so ``show()`` on such a widget has nothing to toggle.
+    # The helpers below put the widget back into the DOM by re-rendering the
+    # deepest ancestor that *is* mounted (see iskg-fix.md, defectos #3 y #7).
+
+    def _is_in_dom(self) -> bool:
+        """True when this widget's element exists in the DOM.
+
+        Conservatively ``True`` when the app isn't running (the widget hasn't
+        been rendered yet, so the upcoming first render will include it) and
+        when the query can't be answered — a failed probe must not turn a
+        plain ``show()`` into a full subtree re-render.
+        """
+        app = self.app
+        if self._destroyed or app is None or not app._running:
+            return True
+        result = app._js_eval(f'!!document.getElementById("{self._id}")')
+        if isinstance(result, bool):
+            return result
+        if isinstance(result, str):
+            return result.strip().lower() in ("true", "1")
+        return True
+
+    def _find_mounted_ancestor(self) -> Widget | None:
+        """Deepest ancestor whose element exists in the DOM, or ``None``.
+
+        A single JS round-trip answers the whole Python-side ancestor chain:
+        an element can only be mounted if all of its ancestors are, so the
+        first existing id walking up is the smallest subtree that has to be
+        re-rendered.
+        """
+        app = self.app
+        if app is None:
+            return None
+        chain: list[Widget] = []
+        w = self._parent
+        while w is not None:
+            chain.append(w)
+            w = w._parent
+        if not chain:
+            return None
+        js = (
+            "(function(ids){for(var i=0;i<ids.length;i++){"
+            "if(document.getElementById(ids[i]))return ids[i];"
+            '}return "";})(' + json.dumps([a._id for a in chain]) + ")"
+        )
+        found = app._js_eval(js)
+        if not isinstance(found, str) or not found:
+            return None
+        for ancestor in chain:
+            if ancestor._id == found:
+                return ancestor
+        return None
+
+    def _build_replace_subtree_js(self) -> str:
+        """JS that swaps this subtree's HTML and re-binds every handler in it.
+
+        Same job as :func:`iskg.template.build_html` does at startup for a
+        root widget, but scoped to an existing subtree: ``_build_rerender_js``
+        only re-runs the replaced widget's own init JS, which would silently
+        unbind the descendants' click/key handlers.
+        """
+        parts: list[str] = [f'iskg_replace_widget("{self._id}", {json.dumps(self._render())});']
+        init: list[str] = [self._render_js(), self._render_children_js()]
+        for _, w in self._collect_widgets():
+            init += [
+                w._render_tooltip_js(),
+                w._render_key_bindings_js(),
+                w._render_contextmenu_js(),
+                w._render_dnd_js(),
+                w._render_gesture_js(),
+            ]
+        init_js = "\n".join(p for p in init if p)
+        if init_js:
+            parts.append(init_js)
+        return ";".join(p for p in parts if p)
+
+    def _mount_in_dom(self) -> None:
+        """Insert this widget into the DOM by re-rendering its mounted ancestor.
+
+        No-op when the app isn't running or when no ancestor is mounted yet
+        (in that case the pending first render already picks the widget up,
+        since ``hidden`` is now ``False``).
+        """
+        app = self.app
+        if self._destroyed or app is None or not app._running:
+            return
+        target = self._find_mounted_ancestor()
+        if target is None:
+            return
+        js = target._build_replace_subtree_js()
+        target._last_sync_js = js
+        app._defer_sync(js)
 
     @staticmethod
     def _parse_key_event(spec: str) -> dict[str, Any] | None:

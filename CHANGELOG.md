@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.58] — 2026-12-09
+
+### Fixed — `show()` monta widgets omitidos del DOM (iskg-fix.md #3 y #7)
+
+- **`Widget.show()` / `visible = True` en un widget oculto desde el arranque no
+  hacía nada**: `Frame(skip_hidden=True)` (el default) omite los hijos ocultos
+  del HTML, así que `iskg_set_visible` operaba sobre un elemento inexistente y
+  el panel quedaba vacío. Ahora el setter sondea el DOM y, si el elemento no
+  está, re-renderiza el ancestro montado más profundo con
+  `iskg_replace_widget`, insertando la subárbol completa.
+- **Re-enganche de handlers al montar**: el JS de montaje re-ejecuta
+  `_render_js()`/`_render_children_js()` y el init de tooltip/keys/context
+  menu/DnD/gestos de toda la subárbol (no solo el del widget reemplazado),
+  para que los hermanos no pierdan sus `onclick`/`onchange`.
+- **`config(visible=...)` sincroniza `hidden`**: antes solo emitía el JS de
+  visibilidad sin tocar `_config_dict`, así que el getter `visible` y cualquier
+  re-render posterior se desincronizaban del DOM.
+- **Sonda conservadora**: si la pregunta de DOM no responde (`_js_eval` →
+  `None`), se mantiene el comportamiento anterior en lugar de re-renderizar a
+  ciegas.
+- **Docs**: `docs/api.rst` (sección *Reactivity*) documenta el nuevo camino de
+  visibilidad. **Tests**: `tests/test_show_mount.py` (12); **1245 pasan (3
+  skip)**.
+
 ## [0.4.57] — 2026-12-08
 
 ### Added — DnD HTML5 y gestos táctiles (bloque #13)
