@@ -451,6 +451,11 @@ class Widget:
                 self._set_flag("disabled", bool(v))
             elif key == "readonly":
                 self._set_flag("readonly", bool(v))
+            elif key == "app":
+                # Public attachment (iskg-fix.md #8): without this branch
+                # the application object leaked into _config_dict as an
+                # arbitrary "config key".
+                self.app = v
             elif key == "font":
                 self._set_font(v)
             elif key in ("textvariable", "text-variable"):
@@ -503,12 +508,36 @@ class Widget:
 
     @property
     def app(self) -> Any:
-        """The Application instance this widget belongs to, or None."""
+        """The Application instance this widget belongs to, or None.
+
+        Resolves through the parent chain: only root widgets usually hold
+        the reference directly, descendants inherit it from their parent.
+        """
         if self._app:
             return self._app
         if self._parent:
             return self._parent.app
         return None
+
+    @app.setter
+    def app(self, app: Any) -> None:
+        """Attach this widget to *application* (pass ``None`` to detach).
+
+        The public way to hand the application to a widget — the clean
+        replacement for assigning the private ``widget._app`` directly,
+        which custom containers had to do because the getter was
+        read-only (iskg-fix.md, defecto #8)::
+
+            class MyWindow(Frame):
+                def __init__(self, app):
+                    super().__init__(app=app)   # or: self.app = app
+
+        Only the reference is set: registering the widget for rendering
+        and bridge events stays ``Application.add(widget)``'s job.
+        Children resolve the app through the parent chain, so assigning
+        it on the root of a subtree is enough.
+        """
+        self._app = app
 
     def add(self, child: Widget, *, expand: bool = False) -> Widget:
         """Add a child widget to this widget's children list and return it.
@@ -799,6 +828,9 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
                 self._set_flag("disabled", bool(v))
             elif key == "readonly":
                 self._set_flag("readonly", bool(v))
+            elif key == "app":
+                # Public attachment (iskg-fix.md #8) — same as __init__.
+                self.app = v
             elif key in self._CLASS_TOGGLE_KEYS:
                 self._set_class_toggle(key, bool(v))
             elif key == "visible":

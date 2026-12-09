@@ -17,6 +17,12 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.66
+
+**`widget.app = app`** — fin del hack de asignar el atributo privado:
+- **Setter público en la property `app`**: los contenedores personalizados ya no necesitan `self._app = app`. Solo fija la referencia (el registro para render sigue en `Application.add()`); los hijos la resuelven por la cadena de padres.
+- **`app=` como kwarg**: `super().__init__(app=app)` y `widget.config(app=...)` funcionan; antes el objeto Application se filtraba a `_config_dict`.
+
 ## What's new in 0.4.65
 
 **`add()` devuelve el hijo en todos los contenedores** — contrato único para encadenar:

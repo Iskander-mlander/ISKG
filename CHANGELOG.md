@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.66] — 2026-12-09
+
+### Added — setter público `Widget.app` (iskg-fix.md #8)
+
+- **`widget.app = application`** (o `None` para desengancha): la property
+  `app` era de solo lectura, así que los contenedores personalizados tenían
+  que hacer el hack `self._app = app` (como `CharacterCreationWindow` en
+  ISKRoll). Solo fija la referencia — el registro para render/events sigue
+  siendo `Application.add()` — y los hijos la resuelven por la cadena de
+  padres, así que asignarla en la raíz del subtree basta.
+- **`app=` como kwarg**: `super().__init__(app=app)` y `widget.config(app=...)`
+  ahora enrutan al setter; antes el objeto Application se filtraba a
+  `_config_dict` como una "config key" arbitraria.
+- **Docs**: docstrings de `Widget.app` (getter con la resolución por
+  padres, setter con el ejemplo de subclase).
+- **Tests**: `tests/test_base.py::TestWidgetProperties` +5 (setter,
+  resolución en descendientes, detach, kwarg sin warning ni fuga,
+  `config(app=...)`); **1298 pasan (3 skip)**.
+
 ## [0.4.65] — 2026-12-09
 
 ### Changed — `Widget.add()` devuelve el hijo (iskg-fix.md #10)

@@ -168,6 +168,46 @@ class TestWidgetProperties:
         w._app = "app_instance"
         assert w.app == "app_instance"
 
+    def test_app_setter(self):
+        """iskg-fix.md #8: setter público — reemplaza al hack ``widget._app = app``."""
+        w = _ConcreteWidget()
+        app = object()
+        w.app = app
+        assert w.app is app
+        assert w._app is app
+
+    def test_app_setter_resolves_for_descendants(self):
+        """Los hijos resuelven la app por la cadena de padres."""
+        parent = _ConcreteWidget()
+        child = _ConcreteWidget(parent=parent)
+        app = object()
+        parent.app = app
+        assert child.app is app
+
+    def test_app_setter_detach(self):
+        w = _ConcreteWidget()
+        w.app = object()
+        w.app = None
+        assert w.app is None
+
+    def test_app_kwarg_in_init(self):
+        """iskg-fix.md #8: ``super().__init__(app=...)`` sin fugas al config."""
+        app = object()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            w = _ConcreteWidget(app=app)
+        assert w.app is app
+        assert "app" not in w._config_dict
+
+    def test_app_via_config(self):
+        # Mock(_running=False): config() al final llama _sync(), que lee
+        # _running de la app.
+        w = _ConcreteWidget()
+        app = Mock(_running=False)
+        w.config(app=app)
+        assert w.app is app
+        assert "app" not in w._config_dict
+
 
 # ── add / remove children ────────────────────────────────────────────
 
