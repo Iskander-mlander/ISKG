@@ -859,6 +859,11 @@ class Application:
             kwargs["min_size"] = win._min_size
         pw = webview.create_window(**kwargs)
         win._pw_window = pw
+        # create_window() returns a Window in practice, but its annotation
+        # is Window | None — mirror the guards every other _pw_window
+        # consumer uses and skip the wiring (pyright, CI).
+        if pw is None:
+            return
         # Track native state so geometry/title stay accurate after the
         # user moves/resizes/closes the window by hand.
         with contextlib.suppress(Exception):
