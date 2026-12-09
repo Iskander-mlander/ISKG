@@ -654,6 +654,7 @@ class Application:
         x: int | None = None,
         y: int | None = None,
         min_size: bool = True,
+        fullscreen: bool = False,
     ) -> None:
         self._title = title
         self._width = width
@@ -670,6 +671,11 @@ class Application:
         self._font_ids = font_ids
         self._icon = icon
         self._on_top = on_top
+        # Main-window fullscreen state (app.fullscreen, 0.4.74): creation
+        # spec until run(), then the last state requested from Python.
+        self._fullscreen = fullscreen
+        # Global busy state (app.set_busy, 0.4.74).
+        self._busy = False
         self._frameless = frameless
         self._easy_drag = easy_drag
         self._x = 0 if x is None else x
@@ -1388,6 +1394,8 @@ class Application:
         window_kwargs: dict[str, Any] = {}
         if self._window_min is not None:
             window_kwargs["min_size"] = self._window_min
+        if self._fullscreen:
+            window_kwargs["fullscreen"] = True
 
         self._window = webview.create_window(
             self._title,
@@ -1579,6 +1587,10 @@ class Application:
         return self._render_page(win._roots, extra_js)
 
     def _render_page(self, root_widgets: list[Widget], extra_js: str) -> str:
+        # A window materialising while the app is busy starts busy too
+        # (the live set_busy() broadcast only reaches open windows).
+        if self._busy:
+            extra_js += "\niskg_set_busy(true);"
         html = build_html(
             root_widgets,
             IFAZ_CSS,
@@ -1890,6 +1902,61 @@ class Application:
 
         self._broadcast_js(f"iskg_register_themes({json.dumps({name: overrides})});")
         return self
+
+    # ── busy / fullscreen (0.4.74) ─────────────────────────────────────
+
+    def set_busy(self, busy: bool = True) -> Application:
+        """Show or hide the global busy state (wait cursor, pointer off).
+
+        While busy, every open window shows the ``wait`` cursor and
+        ignores pointer events (clicks, hover, gestures), so no new work
+        can be triggered while the app processes. Keyboard shortcuts keep
+        working — busy is not a modal loop. The state is app-wide: it is
+        broadcast to every open window, and windows created afterwards
+        materialise already busy. It persists until ``set_busy(False)``.
+
+        Args:
+            busy: ``True`` to enter the busy state, ``False`` to leave it.
+
+        Returns:
+            self, for chaining::
+
+                app.set_busy(True)
+                ...  # long operation
+                app.set_busy(False)
+        """
+        busy = bool(busy)
+        if busy == self._busy:
+            return self
+        self._busy = busy
+        self._broadcast_js(f"iskg_set_busy({'true' if busy else 'false'});")
+        return self
+
+    @property
+    def busy(self) -> bool:
+        """Current global busy state (see :meth:`set_busy`)."""
+        return self._busy
+
+    @property
+    def fullscreen(self) -> bool:
+        """Whether the main window is fullscreen (get/set).
+
+        Assigning applies immediately while the app runs — pywebview only
+        exposes a toggle, so the value tracks the last state requested
+        from Python (a native toggle performed outside ISKG is not
+        reflected). Before :meth:`run` it is only the creation state.
+        """
+        return self._fullscreen
+
+    @fullscreen.setter
+    def fullscreen(self, value: bool) -> None:
+        value = bool(value)
+        if value == self._fullscreen:
+            return
+        self._fullscreen = value
+        if self._window is not None:
+            with contextlib.suppress(Exception):
+                self._window.toggle_fullscreen()
 
     def execute_js(self, js_code: str) -> Application:
         """Execute arbitrary JavaScript in the webview window.
@@ -2328,9 +2395,13 @@ class _TestWindow:
 
     def __init__(self) -> None:
         self.js_calls: list[str] = []
+        self.fullscreen_toggles: int = 0
 
     def evaluate_js(self, js: str) -> None:
         self.js_calls.append(js)
+
+    def toggle_fullscreen(self) -> None:
+        self.fullscreen_toggles += 1
 
     def destroy(self) -> None:
         pass

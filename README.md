@@ -17,6 +17,12 @@
 
 No browser, no HTTP server — just a Python process and a lightweight WebView.
 
+## What's new in 0.4.74
+
+**Busy + fullscreen**:
+- `app.set_busy(True)` → cursor de espera y puntero bloqueado en todas las ventanas (se reanuda con `set_busy(False)`); `app.busy` refleja el estado.
+- `app.fullscreen` (property) + `Application(..., fullscreen=True)` — fullscreen de la ventana principal, alterna en caliente.
+
 ## What's new in 0.4.73
 
 **Multi-ventana** — ventanas OS adicionales con widgets propios:

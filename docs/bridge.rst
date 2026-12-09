@@ -146,6 +146,10 @@ Puente y ciclo de vida
   ese widget, tooltips, sus ``cleanup`` registrados y el elemento.
 - ``iskg_cleanup_global()`` — desmonta todos los listeners globales
   (teclas, menú, breakpoints, DnD, eventos de ventana) al cerrar la app.
+- ``iskg_set_busy(on)`` — estado global de ocupado (``app.set_busy()``):
+  alterna la clase ``iskg-busy`` en ``<body>`` → cursor ``wait`` +
+  ``pointer-events:none`` en toda la página (el CSS se crea bajo
+  demanda; los atajos de tecla siguen activos).
 
 Texto, valor y estado
 ~~~~~~~~~~~~~~~~~~~~~

@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.4.74] — 2026-12-09
+
+### Added — `app.set_busy()` y `app.fullscreen` (limitación conocida #4)
+
+- **`app.set_busy(busy=True)`** + property `app.busy` — estado global de
+  ocupado: cursor `wait` y `pointer-events: none` en toda la página vía
+  `iskg_set_busy(on)` (CSS creado bajo demanda). Es app-wide: se
+  broadcastea a todas las ventanas abiertas y las que se materializan
+  después arrancan en el mismo estado. Los atajos de tecla siguen
+  activos (no es un loop modal). Idempotente y encadenable
+  (`app.set_busy(True) ... app.set_busy(False)`).
+- **`app.fullscreen` (property get/set)** + parámetro de constructor
+  `Application(..., fullscreen=True)` — estado de la ventana principal:
+  antes de `run()` es solo el spec (se pasa a `webview.create_window`);
+  en caliente alterna con `toggle_fullscreen()` de pywebview. El valor
+  rastrea el último estado pedido desde Python (pywebview solo expone
+  toggle — un toggle nativo externo no se refleja, documentado).
+- **Tests**: `tests/test_busy_fullscreen.py` +21 (broadcast, estado
+  inicial al materializar, idempotencia, spec pre-run, toggle en vivo);
+  **1406 pasan (3 skip)**.
+- **Docs**: `iskg_set_busy` en la tabla de helpers de `docs/bridge.rst`.
+
 ## [0.4.73] — 2026-12-09
 
 ### Added — Multi-ventana: `app.create_window()` (limitación conocida #3)

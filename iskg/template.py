@@ -284,6 +284,25 @@ BRIDGE_JS = """
         if (el) el.focus();
     };
 
+    // Global busy state (app.set_busy, 0.4.74): wait cursor everywhere
+    // and pointer events disabled until it is turned off. Keyboard
+    // shortcuts keep working — busy means "the pointer must not trigger
+    // new work", not a modal loop. The style element is created lazily,
+    // so a page that never goes busy ships no extra CSS.
+    window.iskg_set_busy = function(on) {
+        on = !!on;
+        var st = document.getElementById('iskg-busy-style');
+        if (!st) {
+            st = document.createElement('style');
+            st.id = 'iskg-busy-style';
+            st.textContent =
+                'body.iskg-busy,body.iskg-busy *{cursor:wait !important;'
+                + 'pointer-events:none !important;}';
+            document.head.appendChild(st);
+        }
+        document.body.classList.toggle('iskg-busy', on);
+    };
+
     // tkinter keysym -> DOM ``KeyboardEvent.key``/``code`` aliases, so
     // bindings written with tkinter names (<KeyPress-Return>, <Esc>,
     // <space>, <Prior>, <KP_Enter>, <Control_L>...) match what the browser
