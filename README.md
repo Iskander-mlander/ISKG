@@ -11,7 +11,7 @@
   [![Platform](https://img.shields.io/badge/platform-linux%20|%20windows%20|%20bsd-lightgrey)](#)
 
   <br/>
-  <img src="https://raw.githubusercontent.com/Iskander-mlander/ISKG/main/docs/_static/iskg.jpg" width="140" alt="ISKG logo"/>
+  <img src="https://raw.githubusercontent.com/Iskander-mlander/ISKG/main/docs/_static/iskg.jpg" width="400" alt="ISKG logo"/>
 </div>
 
 ---
