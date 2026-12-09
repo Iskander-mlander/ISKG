@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.59] — 2026-12-09
+
+### Fixed — `add()`/`remove()`/`pack()` actualizan el DOM (iskg-fix.md #4)
+
+- **`Widget.add()` y `Widget.remove()` solo tocaban el árbol de Python**: el
+  DOM seguía mostrando los hijos viejos (o ninguno), así que intercambiar
+  hijos dejaba el panel vacío. Ahora re-renderizan el subárbol del contenedor
+  con `iskg_replace_widget` y re-enganchan el JS de init de toda la subárbol.
+- **`pack()`/`grid()`/`place()` aplican el layout en caliente**: antes solo
+  escribían `_layout_info` sin emitir nada. Ahora comparan el HTML antes y
+  después y re-renderizan el padre sólo si el markup cambió — un `pack()`
+  repetido con los mismos argumentos no emite nada, y la secuencia habitual
+  `add()` → `pack()` se queda en una sola re-renderización cuando el layout
+  no altera el markup.
+- **`destroy()` no paga por esa re-renderización**: el hijo llega ya
+  destruido a `remove()` y `iskg_cleanup` se encarga de borrar su elemento.
+- **Sin ventana no hay renders**: `_dom_live()` (ventana creada en `run()` /
+  `test_loop()`) mantiene la construcción de widgets libre de renders y
+  round-trips de JS; el HTML inicial lo sigue haciendo `build_html()`.
+- **Docs**: `docs/api.rst` (sección *Reactivity*). **Tests**:
+  `tests/test_structural_remount.py` (14) + `tests/conftest.py` ahora exporta
+  `DomWindow` (ventana falsa que responde las consultas de DOM);
+  **1259 pasan (3 skip)**.
+
 ## [0.4.58] — 2026-12-09
 
 ### Fixed — `show()` monta widgets omitidos del DOM (iskg-fix.md #3 y #7)

@@ -11,41 +11,8 @@ subárbol completo y re-vinculando sus handlers).
 
 from __future__ import annotations
 
-import json
-import re
-
 from iskg import Application, Button, Frame, Label
-
-
-class _DomWindow:
-    """Ventana falsa que responde las consultas de DOM como un navegador.
-
-    A diferencia de ``_TestWindow`` (que devuelve ``None`` a todo), devuelve
-    ``True``/``False`` para ``!!document.getElementById(...)`` y el id montado
-    para la sonda de ancestros, de modo que se ejercite la ruta de montaje.
-    """
-
-    def __init__(self, mounted: set[str]) -> None:
-        self.mounted = mounted
-        self.js_calls: list[str] = []
-
-    def evaluate_js(self, js: str) -> bool | str | None:
-        self.js_calls.append(js)
-        if js.startswith("!!document.getElementById("):
-            return js.split('"')[1] in self.mounted
-        if js.startswith("(function(ids)"):
-            # La sonda termina en el array JSON de ids: (fn)(["iw1","iw2"])
-            match = re.search(r"(\[[^\]]*\])\)$", js)
-            if match is None:
-                return None
-            for widget_id in json.loads(match.group(1)):
-                if widget_id in self.mounted:
-                    return widget_id
-            return ""
-        return None
-
-    def destroy(self) -> None:
-        pass
+from tests.conftest import DomWindow
 
 
 def _tree():
@@ -74,7 +41,7 @@ class TestMountOnShow:
         app, root, hidden, button = _tree()
         loop = app.test_loop()
         try:
-            window = _DomWindow({root._id, button._id})
+            window = DomWindow({root._id, button._id})
             app._window = window
 
             hidden.show()
@@ -99,7 +66,7 @@ class TestMountOnShow:
         app, root, hidden, button = _tree()
         loop = app.test_loop()
         try:
-            window = _DomWindow({root._id, button._id})
+            window = DomWindow({root._id, button._id})
             app._window = window
 
             hidden.show()
@@ -114,7 +81,7 @@ class TestMountOnShow:
         app, root, hidden, button = _tree()
         loop = app.test_loop()
         try:
-            window = _DomWindow({root._id, button._id})
+            window = DomWindow({root._id, button._id})
             app._window = window
 
             hidden.config(visible=True)
@@ -146,7 +113,7 @@ class TestNoSpuriousRerender:
         app.add(root)
         loop = app.test_loop()
         try:
-            window = _DomWindow({root._id, child._id})
+            window = DomWindow({root._id, child._id})
             app._window = window
 
             child.show()
@@ -161,7 +128,7 @@ class TestNoSpuriousRerender:
         app, root, hidden, button = _tree()
         loop = app.test_loop()
         try:
-            window = _DomWindow({root._id, hidden._id, button._id})
+            window = DomWindow({root._id, hidden._id, button._id})
             app._window = window
 
             button.show()  # ya visible: sin transición, sin sonda de DOM
@@ -190,7 +157,7 @@ class TestNoSpuriousRerender:
         app, root, hidden, button = _tree()
         loop = app.test_loop()
         try:
-            window = _DomWindow({root._id, hidden._id, button._id})
+            window = DomWindow({root._id, hidden._id, button._id})
             app._window = window
 
             hidden.show()  # ya montado (sonda → True)
@@ -215,7 +182,7 @@ class TestFindMountedAncestor:
         app.add(root)
         loop = app.test_loop()
         try:
-            window = _DomWindow({root._id, mid._id})
+            window = DomWindow({root._id, mid._id})
             app._window = window
 
             assert child._find_mounted_ancestor() is mid
@@ -230,7 +197,7 @@ class TestFindMountedAncestor:
         app.add(root)
         loop = app.test_loop()
         try:
-            window = _DomWindow({root._id})
+            window = DomWindow({root._id})
             app._window = window
 
             assert child._find_mounted_ancestor() is root
@@ -244,7 +211,7 @@ class TestFindMountedAncestor:
         app.add(root)
         loop = app.test_loop()
         try:
-            app._window = _DomWindow(set())
+            app._window = DomWindow(set())
 
             assert child._find_mounted_ancestor() is None
             # Sin ancestro montado no hay nada que re-renderizar: show() no

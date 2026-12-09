@@ -514,6 +514,9 @@ class Widget:
         """Add a child widget to this widget's children list.
 
         If the child is already present, this is a no-op.
+
+        With a live window the container's subtree is re-rendered so the new
+        child actually shows up in the DOM (iskg-fix.md, defecto #4).
         """
         if child in self._children:
             return
@@ -528,12 +531,21 @@ class Widget:
                 w._app = app
                 if isinstance(w, Widget):
                     _HANDLERS[w._id] = w._handle_bridge_event
+        if not child._destroyed:
+            self._remount_subtree()
 
     def remove(self, child: Widget) -> None:
-        """Remove a child widget from this widget's children list."""
+        """Remove a child widget from this widget's children list.
+
+        Re-renders the container so the child leaves the DOM too, unless the
+        child was already destroyed — ``destroy()`` removes its element itself
+        via ``iskg_cleanup`` and would otherwise pay for a full re-render.
+        """
         if child in self._children:
             self._children.remove(child)
             child._parent = None
+            if not child._destroyed:
+                self._remount_subtree()
 
     def pack(
         self,
@@ -559,6 +571,7 @@ class Widget:
             in_: parent widget to pack into. If different from current parent,
                 the widget is reparented automatically.
         """
+        before = self._render_layout_probe()
         if in_ is not None and in_ is not self._parent:
             if self._parent is not None:
                 self._parent.remove(self)
@@ -579,6 +592,7 @@ class Widget:
             "pady": pady,
             "anchor": anchor,
         }
+        self._relayout_remount(before)
         return self
 
     def grid(
@@ -610,6 +624,7 @@ class Widget:
         and :meth:`~iskg.widgets._containers.Frame.grid_rowconfigure`
         on the parent *Frame*.
         """
+        before = self._render_layout_probe()
         if self._layout_mode and self._layout_mode != "grid":
             warnings.warn(
                 f"Widget {self._id}: grid() called after {self._layout_mode}(). "
@@ -628,6 +643,7 @@ class Widget:
             "padx": padx,
             "pady": pady,
         }
+        self._relayout_remount(before)
         return self
 
     def place(
@@ -647,6 +663,7 @@ class Widget:
             height: explicit height in pixels, or None for auto.
             anchor: ``"nw"``, ``"n"``, ``"ne"``, ``"w"``, ``"e"``, ``"sw"``, ``"s"``, ``"se"``.
         """
+        before = self._render_layout_probe()
         if self._layout_mode and self._layout_mode != "place":
             warnings.warn(
                 f"Widget {self._id}: place() called after {self._layout_mode}(). "
@@ -662,6 +679,7 @@ class Widget:
             "height": height,
             "anchor": anchor,
         }
+        self._relayout_remount(before)
         return self
 
     def grid_remove(self) -> None:
@@ -1246,18 +1264,31 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
     # The helpers below put the widget back into the DOM by re-rendering the
     # deepest ancestor that *is* mounted (see iskg-fix.md, defectos #3 y #7).
 
+    def _dom_live(self) -> bool:
+        """True when there is a window to push DOM updates to.
+
+        ``Application`` sets ``_running = True`` at construction but only
+        creates the window on ``run()``/``test_loop()``, so this is what keeps
+        widget construction free of renders and JS round-trips. Anything that
+        isn't an ``Application`` (tests assign sentinels to ``_app``) counts
+        as not live.
+        """
+        app = self.app
+        if app is None or not getattr(app, "_running", False):
+            return False
+        return getattr(app, "_window", None) is not None
+
     def _is_in_dom(self) -> bool:
         """True when this widget's element exists in the DOM.
 
-        Conservatively ``True`` when the app isn't running (the widget hasn't
-        been rendered yet, so the upcoming first render will include it) and
-        when the query can't be answered — a failed probe must not turn a
-        plain ``show()`` into a full subtree re-render.
+        Conservatively ``True`` when there is no live window (the widget
+        hasn't been rendered yet, so the upcoming first render will include
+        it) and when the query can't be answered — a failed probe must not
+        turn a plain ``show()`` into a full subtree re-render.
         """
-        app = self.app
-        if self._destroyed or app is None or not app._running:
+        if not self._dom_live():
             return True
-        result = app._js_eval(f'!!document.getElementById("{self._id}")')
+        result = self.app._js_eval(f'!!document.getElementById("{self._id}")')
         if isinstance(result, bool):
             return result
         if isinstance(result, str):
@@ -1318,22 +1349,70 @@ el.onmouseleave=function(){{clearTimeout(timer);tip.style.display="none";}};
             parts.append(init_js)
         return ";".join(p for p in parts if p)
 
-    def _mount_in_dom(self) -> None:
-        """Insert this widget into the DOM by re-rendering its mounted ancestor.
-
-        No-op when the app isn't running or when no ancestor is mounted yet
-        (in that case the pending first render already picks the widget up,
-        since ``hidden`` is now ``False``).
-        """
+    def _emit_remount(self, target: Widget) -> None:
+        """Swap *target*'s subtree HTML and re-bind every handler inside it."""
         app = self.app
-        if self._destroyed or app is None or not app._running:
-            return
-        target = self._find_mounted_ancestor()
-        if target is None:
+        if app is None:
             return
         js = target._build_replace_subtree_js()
         target._last_sync_js = js
         app._defer_sync(js)
+
+    def _mount_in_dom(self) -> None:
+        """Insert this widget into the DOM by re-rendering its mounted ancestor.
+
+        No-op when there is no live window or when no ancestor is mounted yet
+        (in that case the pending first render already picks the widget up,
+        since ``hidden`` is now ``False``).
+        """
+        if self._destroyed or not self._dom_live():
+            return
+        target = self._find_mounted_ancestor()
+        if target is not None:
+            self._emit_remount(target)
+
+    def _remount_subtree(self) -> None:
+        """Re-render this widget's subtree in the DOM.
+
+        ``add()``/``remove()``/``pack()`` only mutate Python-side state, so
+        without this the rendered DOM keeps showing the old children
+        (iskg-fix.md, defecto #4). Replaces this widget's own element when it
+        is mounted and the nearest mounted ancestor otherwise, then re-runs
+        the init JS of every widget inside it.
+
+        No-op when there is no live window — widget construction must not pay
+        for renders that the initial ``build_html()`` will do anyway.
+        """
+        if self._destroyed or not self._dom_live():
+            return
+        target = self if self._is_in_dom() else self._find_mounted_ancestor()
+        if target is not None:
+            self._emit_remount(target)
+
+    def _render_layout_probe(self) -> str | None:
+        """HTML snapshot taken before a layout change, or ``None``.
+
+        ``None`` when there is no live window (or the widget is destroyed):
+        widget construction must not pay for renders that the initial
+        ``build_html()`` will do anyway.
+        """
+        if self._destroyed or not self._dom_live():
+            return None
+        return self._render()
+
+    def _relayout_remount(self, before: str | None) -> None:
+        """Re-render the parent after ``pack()``/``grid()``/``place()``.
+
+        *before* is this widget's HTML as rendered before the layout change
+        (``None`` when there is no live window). Comparing first keeps the
+        usual ``add()`` → ``pack()`` sequence down to a single subtree
+        re-render when the layout doesn't alter the markup, and skips the
+        re-render entirely for a repeated ``pack()`` with the same arguments.
+        """
+        if before is None or self._parent is None:
+            return
+        if self._render() != before:
+            self._parent._remount_subtree()
 
     @staticmethod
     def _parse_key_event(spec: str) -> dict[str, Any] | None:
