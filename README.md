@@ -1,17 +1,17 @@
-<div align="center">
+<div align="center">  
+  
   <img src="https://raw.githubusercontent.com/Iskander-mlander/ISKG/main/iskg/examples/icon.png" width="80" alt="ISKG logo"/>
-  <h1>ISKG</h1>
-  <p><b>IFAZ Widget Toolkit</b> — Python GUI framework ligero</p>
-
+  <h2><p><b>ISKG Widget Toolkit</b> — Python GUI framework for GNU/Linux and others</p></h2>
+  
   [![CI](https://img.shields.io/github/actions/workflow/status/Iskander-mlander/ISKG/ci.yml?branch=main&label=CI&logo=github)](https://github.com/Iskander-mlander/ISKG/actions)
-  [![Python](https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12%20|%203.13%20|%203.14-blue?logo=python)](https://www.python.org)
   [![License](https://img.shields.io/github/license/Iskander-mlander/ISKG?color=green)](LICENSE)
   [![Release](https://img.shields.io/github/v/release/Iskander-mlander/ISKG?logo=github)](https://github.com/Iskander-mlander/ISKG/releases)
   [![PyPI](https://img.shields.io/pypi/v/iskg?logo=pypi)](https://pypi.org/project/iskg/)
+    <div align="center">
+      <img src="https://raw.githubusercontent.com/Iskander-mlander/ISKG/main/docs/_static/iskg.jpg" width="400" alt="ISKG logo"/>
+    </div>
+  [![Python](https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12%20|%203.13%20|%203.14-blue?logo=python)](https://www.python.org)
   [![Platform](https://img.shields.io/badge/platform-linux%20|%20windows%20|%20bsd-lightgrey)](#)
-
-  <br/>
-  <img src="https://raw.githubusercontent.com/Iskander-mlander/ISKG/main/docs/_static/iskg.jpg" width="400" alt="ISKG logo"/>
 </div>
 
 ---
