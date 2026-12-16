@@ -75,6 +75,17 @@ def test_styles_have_expected_geometries() -> None:
     assert _px(cf["--s-btn-height"]) == _px(c["--s-btn-height"])
     assert float(cf["--s-shadow-strength"]) == 0.0
     assert cf["--s-glow"] == "0"
+    # campos ampliados: frame/label/progress coherentes entre estilos
+    assert _px(resolve_style("ifaz")["--s-frame-padding"]) == 6
+    assert resolve_style("ifaz")["--s-label-font-size"] == "11px"
+    assert _px(resolve_style("ifaz")["--s-progress-height"]) == 16
+    assert _px(resolve_style("amplio")["--s-frame-padding"]) > _px(
+        resolve_style("ifaz")["--s-frame-padding"]
+    )
+    assert _px(resolve_style("redondeado")["--s-progress-radius"]) > _px(
+        resolve_style("ifaz")["--s-progress-radius"]
+    )
+    assert _px(cf["--s-frame-padding"]) == _px(c["--s-frame-padding"])
 
 
 def test_style_js_and_css() -> None:
