@@ -7,6 +7,9 @@ botón que recorre los temas cíclicamente.
 Ejecuta: ``python -m examples.theming_demo``
 """
 
+import os
+import sys
+
 from iskg import (
     Application,
     Button,
@@ -16,6 +19,9 @@ from iskg import (
     ProgressBar,
 )
 from iskg.themes import available_themes
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _demo_auto import parse_auto_argv, run_auto
 
 
 def build_app() -> Application:
@@ -39,9 +45,7 @@ def build_app() -> Application:
     preview = Frame(parent=root, text="Vista previa")
     preview.grid(row=3, column=0, sticky="we", padx=12, pady=(0, 6))
     Button(parent=preview, text="Botón").grid(row=0, column=0, padx=4, pady=6)
-    Button(parent=preview, text="Peligro", style="danger").grid(
-        row=0, column=1, padx=4, pady=6
-    )
+    Button(parent=preview, text="Peligro", style="danger").grid(row=0, column=1, padx=4, pady=6)
     bar = ProgressBar(parent=preview, value=65, show_text=True)
     bar.grid(row=1, column=0, columnspan=2, sticky="we", padx=4, pady=6)
 
@@ -74,4 +78,9 @@ def build_app() -> Application:
 
 
 if __name__ == "__main__":
-    build_app().run()
+    args = parse_auto_argv()
+    app = build_app()
+    if args.auto:
+        run_auto(app, timeout_ms=args.timeout_ms)
+    else:
+        app.run()

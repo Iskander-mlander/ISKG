@@ -4,8 +4,11 @@ Muestra cómo cambiar props vía ``config()``/setter se refleja en el DOM sin
 recrear el widget: color/fg/bg (capa base ``_CONFIG_TO_CSS``), ``disabled``,
 ``text``, ``value``, ``ComboBox.values`` e ``IndicatorLED.color``.
 
-Ejecuta: ``python -m examples.reactivity_demo``
+Ejecuta: ``python -m examples.reactivity_demo`` o con ``--auto`` para cerrar solo.
 """
+
+import os
+import sys
 
 from iskg import (
     Application,
@@ -17,6 +20,9 @@ from iskg import (
     ProgressBar,
     Slider,
 )
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _demo_auto import parse_auto_argv, run_auto
 
 
 def build_app() -> Application:
@@ -60,4 +66,9 @@ def build_app() -> Application:
 
 
 if __name__ == "__main__":
-    build_app().run()
+    args = parse_auto_argv()
+    app = build_app()
+    if args.auto:
+        run_auto(app, timeout_ms=args.timeout_ms)
+    else:
+        app.run()

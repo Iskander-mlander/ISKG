@@ -5,8 +5,12 @@ Incluye selección reactiva (``command``) que refleja el ítem elegido en una
 etiqueta de estado, ordenamiento por columna en el ``DataGrid`` y una jerarquía
 plegable en el ``TreeView``.
 
-Ejecuta: ``python -m examples.data_widgets_demo``
+Ejecuta: ``python -m examples.data_widgets_demo`` o con ``--auto`` para cerrar solo
+(``--auto --timeout-ms N``).
 """
+
+import os
+import sys
 
 from iskg import (
     Application,
@@ -17,6 +21,9 @@ from iskg import (
     ListBox,
     TreeView,
 )
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _demo_auto import parse_auto_argv, run_auto
 
 
 def build_app() -> Application:
@@ -97,4 +104,9 @@ def build_app() -> Application:
 
 
 if __name__ == "__main__":
-    build_app().run()
+    args = parse_auto_argv()
+    app = build_app()
+    if args.auto:
+        run_auto(app, timeout_ms=args.timeout_ms)
+    else:
+        app.run()

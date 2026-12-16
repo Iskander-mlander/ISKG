@@ -11,6 +11,21 @@ import pytest
 from iskg import Application
 from iskg.app import TestLoop
 
+# Estos archivos son DEMOS interactivos (``main()`` + ``app.run()``), no tests
+# de pytest: se ejecutan con ``python <script> --auto`` (cierran solos) o a
+# mano. Se excluyen de la recolección para que pytest no los importe como
+# módulos y los confunda con tests (antes se recogían solo como RuffFile).
+collect_ignore_glob = [
+    "test_widgets_basic.py",
+    "test_widgets_charts.py",
+    "test_widgets_composite.py",
+    "test_widgets_containers_demo.py",
+    "test_widgets_datagrids.py",
+    "test_widgets_editors.py",
+    "test_widgets_pickers.py",
+    "test_widgets_interactions.py",
+]
+
 
 class DomWindow:
     """Fake pywebview window that answers DOM queries like a browser.

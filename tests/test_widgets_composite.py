@@ -1,4 +1,6 @@
-"""Test composite widgets - run with: python tests/test_widgets_composite.py"""
+"""Test composite widgets - run with: python tests/test_widgets_composite.py [--auto]"""
+
+from _demo_auto import parse_auto_argv, run_auto
 
 from iskg import (
     Accordion,
@@ -15,6 +17,7 @@ from iskg import (
 
 
 def main() -> None:
+    args = parse_auto_argv()
     app = Application("Composite Widgets Test", width=600, height=800)
 
     card = Card(text="Card Title")
@@ -48,7 +51,10 @@ def main() -> None:
     container.add(avatar)
 
     app.add(container)
-    app.run()
+    if args.auto:
+        run_auto(app, timeout_ms=args.timeout_ms)
+    else:
+        app.run()
 
 
 if __name__ == "__main__":

@@ -1,9 +1,12 @@
-"""Test interactions - run with: python tests/test_widgets_interactions.py"""
+"""Test interactions - run with: python tests/test_widgets_interactions.py [--auto]"""
+
+from _demo_auto import parse_auto_argv, run_auto
 
 from iskg import Animate, Application, Button, DropTarget, Frame, Label, VBox
 
 
 def main() -> None:
+    args = parse_auto_argv()
     app = Application("Interactions Test", width=600, height=600)
 
     # Animate
@@ -50,7 +53,10 @@ def main() -> None:
     container.add(pinch_area)
 
     app.add(container)
-    app.run()
+    if args.auto:
+        run_auto(app, timeout_ms=args.timeout_ms)
+    else:
+        app.run()
 
 
 if __name__ == "__main__":

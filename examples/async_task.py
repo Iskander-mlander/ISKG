@@ -2,7 +2,8 @@
 
 Run with::
 
-    python examples/async_task.py
+    python examples/async_task.py           # interactivo
+    python examples/async_task.py --auto    # cierra solo tras --timeout-ms
 
 Shows the three roadmap improvements working together:
 - ``app.run_async`` runs a coroutine off the UI thread.
@@ -10,10 +11,15 @@ Shows the three roadmap improvements working together:
 - ``Application(icon=...)`` sets the native window icon.
 """
 
+import os
+import sys
 import time
 from pathlib import Path
 
 from iskg import Application, Button, Frame, Label, TreeView
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _demo_auto import parse_auto_argv, run_auto
 
 
 def fake_long_task(seconds: float = 2.0) -> str:
@@ -23,6 +29,7 @@ def fake_long_task(seconds: float = 2.0) -> str:
 
 
 def main() -> None:
+    args = parse_auto_argv()
     # Icono nativo de la ventana: cualquier imagen que exista junto al ejemplo
     # (GTK acepta png/ico/svg). Si la ruta no existe, ISKG avisa y arranca
     # sin icono en vez de bloquearse al crear la ventana.
@@ -50,7 +57,11 @@ def main() -> None:
 
     TreeView(side, items=[{"text": "demo1.mp3"}, {"text": "demo2.mp3"}], width=220, height=360)
 
-    app.run()
+    app.add(main_col)
+    if args.auto:
+        run_auto(app, timeout_ms=args.timeout_ms)
+    else:
+        app.run()
 
 
 if __name__ == "__main__":

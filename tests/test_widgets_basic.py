@@ -1,4 +1,6 @@
-"""Test basic widgets - run with: python tests/test_widgets_basic.py"""
+"""Test basic widgets - run with: python tests/test_widgets_basic.py [--auto]"""
+
+from _demo_auto import parse_auto_argv, run_auto
 
 from iskg import (
     Application,
@@ -19,6 +21,7 @@ from iskg import (
 
 
 def main() -> None:
+    args = parse_auto_argv()
     app = Application("Basic Widgets Test", width=600, height=800)
 
     btn = Button(text="Click me")
@@ -64,7 +67,10 @@ def main() -> None:
     container.add(frame)
 
     app.add(container)
-    app.run()
+    if args.auto:
+        run_auto(app, timeout_ms=args.timeout_ms)
+    else:
+        app.run()
 
 
 if __name__ == "__main__":

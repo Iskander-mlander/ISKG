@@ -6,8 +6,10 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import iskg
+from iskg._demo_auto import parse_auto_argv
 from iskg.themes import available_themes
 
 app = iskg.Application(
@@ -579,6 +581,7 @@ iskg.Label(
 
 # ── RUN ──
 if __name__ == "__main__":
+    args = parse_auto_argv()
     print("Starting ISKG Demo...")
     _anim_js = f"""(function(){{
   function ra(a,b){{return a+Math.random()*(b-a);}}
@@ -606,4 +609,9 @@ if __name__ == "__main__":
     }});
   }},60);
 }})();"""
-    sys.exit(app.run(extra_js=";".join(_tooltip_js + [_anim_js])))
+    if args.auto:
+        # auto-quit programado antes de run; run() con extra_js arranca la animación
+        app.after(args.timeout_ms, app.quit)
+        app.run(extra_js=";".join(_tooltip_js + [_anim_js]))
+    else:
+        sys.exit(app.run(extra_js=";".join(_tooltip_js + [_anim_js])))

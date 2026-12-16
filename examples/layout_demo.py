@@ -1,10 +1,16 @@
 """Demuestra layout: sidebar fijo (``Frame(flex=False)``) y PanedWindow con
 ``sash_pos`` inicial.
 
-Ejecuta: ``python -m examples.layout_demo``
+Ejecuta: ``python -m examples.layout_demo`` o con ``--auto`` para cerrar solo.
 """
 
+import os
+import sys
+
 from iskg import Application, Button, Frame, Label, PanedWindow
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _demo_auto import parse_auto_argv, run_auto
 
 
 def build_app() -> Application:
@@ -33,4 +39,9 @@ def build_app() -> Application:
 
 
 if __name__ == "__main__":
-    build_app().run()
+    args = parse_auto_argv()
+    app = build_app()
+    if args.auto:
+        run_auto(app, timeout_ms=args.timeout_ms)
+    else:
+        app.run()

@@ -1,9 +1,12 @@
-"""Test editors - run with: python tests/test_widgets_editors.py"""
+"""Test editors - run with: python tests/test_widgets_editors.py [--auto]"""
+
+from _demo_auto import parse_auto_argv, run_auto
 
 from iskg import Application, CodeEditor, JSONEditor, Label, MarkdownViewer, Terminal, VBox
 
 
 def main() -> None:
+    args = parse_auto_argv()
     app = Application("Editors Test", width=800, height=800)
 
     code = CodeEditor(
@@ -27,7 +30,10 @@ def main() -> None:
     container.add(md)
 
     app.add(container)
-    app.run()
+    if args.auto:
+        run_auto(app, timeout_ms=args.timeout_ms)
+    else:
+        app.run()
 
 
 if __name__ == "__main__":

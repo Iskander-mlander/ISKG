@@ -2,7 +2,13 @@
 
 ## [0.4.75] — 2026-12-09
 
-### Added
+### Added — automatización de demos interactivos (sin intervención manual)
+
+- **`--auto [--timeout-ms N]`** en los demos con `app.run()` (`examples/{async_task,dnd_gestures_demo,layout_demo,reactivity_demo,theming_demo,widget_demo,data_widgets_demo}.py` y `tests/test_widgets_{basic,charts,composite,containers_demo,datagrids,editors,pickers,interactions}.py`): cierran la ventana solos tras el timeout; sin `--auto` el comportamiento es el original (interactivo). Helper privado `iskg/_demo_auto.py` + shims.
+- **`tests/test_e2e_dnd_live.py`**: E2E de drag&drop en ventana real que simula `dragstart→dragover→drop` (DataTransfer) y verifica el callback de Python, cerrando solo con `app.quit`. Pasa bajo `xvfb-run` sin ratón.
+- **`tests/test_demos_auto.py`**: comprueba compilación y parseo de `--auto` de todos los demos.
+
+### Changed
 
 - **Logo de ISKG en el README** — nueva imagen `docs/_static/iskg.jpg`
   (937×928) bajo los badges de estado (CI/Python/License/Release/PyPI/
