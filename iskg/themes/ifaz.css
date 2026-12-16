@@ -62,6 +62,13 @@
   --s-frame-padding: 6px;
   --s-progress-height: 16px;
   --s-progress-radius: 8px;
+  --s-control-gap: 6px;
+  --s-control-font-size: 11px;
+  --s-control-padding: 2px 6px;
+  --s-scrollbar-size: 10px;
+  --s-menubar-height: 24px;
+  --s-menubar-font-size: 11px;
+  --s-menu-item-padding-y: 3px;
 
   /* Responsive breakpoints (mobile-first) */
   --bp-xs: 0;
@@ -238,10 +245,10 @@ html, body {
 
 /* ===== CHECKBOX / RADIO ===== */
 .iskg-check-wrap, .iskg-radio-wrap {
-  display:inline-flex; align-items:center; gap:6px;
+  display:inline-flex; align-items:center; gap:var(--s-control-gap);
   cursor:pointer;
-  font-family:var(--font-mono); font-size:11px; color:var(--text);
-  padding:2px 6px; margin:1px 0;
+  font-family:var(--font-mono); font-size:var(--s-control-font-size); color:var(--text);
+  padding:2px var(--s-control-padding); margin:1px 0;
 }
 .iskg-check-wrap.disabled, .iskg-radio-wrap.disabled {
   opacity:0.35; cursor:default; pointer-events:none;
@@ -250,9 +257,9 @@ html, body {
   width:16px; height:16px; flex-shrink:0;
   background:var(--bg-panel-alt);
   border:1px solid var(--border-light);
-  border-radius:2px;
+  border-radius:var(--s-radius-button);
   position:relative;
-  transition:all var(--transition-speed);
+  transition:all var(--s-transition-speed);
 }
 .iskg-check-wrap:hover .iskg-check,
 .iskg-radio-wrap:hover .iskg-radio {
@@ -760,18 +767,18 @@ textarea[aria-readonly="true"]:focus {
 .iskg-scrollbar {
   position:relative;
   background:var(--bg-panel-alt);
-  border:1px solid var(--border);
-  border-radius:2px;
-  transition:border-color var(--transition-speed);
+  border:var(--s-border-width) var(--s-border-style) var(--border);
+  border-radius:var(--s-radius-button);
+  transition:border-color var(--s-transition-speed);
 }
 .iskg-scrollbar:hover { border-color:var(--green); }
-.iskg-scrollbar-vert { width:10px; }
-.iskg-scrollbar-horiz { height:10px; }
+.iskg-scrollbar-vert { width:var(--s-scrollbar-size); }
+.iskg-scrollbar-horiz { height:var(--s-scrollbar-size); }
 .iskg-scrollbar-thumb {
   position:absolute;
   background:var(--border-light);
-  border-radius:2px;
-  transition:background var(--transition-speed);
+  border-radius:var(--s-radius-button);
+  transition:background var(--s-transition-speed);
 }
 .iskg-scrollbar-thumb:hover { background:var(--text-dim); }
 .iskg-scrollbar:disabled { opacity:0.35; }
@@ -1009,15 +1016,15 @@ textarea[aria-readonly="true"]:focus {
 /* ===== MENUBAR ===== */
 .iskg-menubar {
   display:flex; flex-direction:row; align-items:center;
-  background:var(--bg-panel); border:1px solid var(--border);
-  border-radius:3px; padding:2px 4px; gap:2px;
-  min-height:24px; font-size:11px;
+  background:var(--bg-panel); border:var(--s-border-width) var(--s-border-style) var(--border);
+  border-radius:var(--s-radius-frame); padding:2px 4px; gap:var(--s-control-gap);
+  min-height:var(--s-menubar-height); font-size:var(--s-menubar-font-size);
   /* Los dd cuelgan de top:100%: si el padre flex estira la barra, el menu
      aparece muy abajo. */
   align-self:flex-start; height:fit-content;
 }
 .iskg-menubar-item {
-  padding:2px 8px; cursor:pointer; border-radius:2px;
+  padding:2px 8px; cursor:pointer; border-radius:var(--s-radius-button);
   color:var(--text); font-family:var(--font-mono);
 }
 .iskg-menubar-item:hover { background:var(--border); color:var(--cyan); }
@@ -1029,9 +1036,9 @@ textarea[aria-readonly="true"]:focus {
   box-shadow:0 4px 16px rgba(0,0,0,0.6);
 }
 .iskg-menu-item {
-  display:flex; align-items:center; gap:6px;
-  padding:3px 10px; cursor:pointer; color:var(--text);
-  font-size:11px; font-family:var(--font-mono); position:relative;
+  display:flex; align-items:center; gap:var(--s-control-gap);
+  padding:var(--s-menu-item-padding-y) 10px; cursor:pointer; color:var(--text);
+  font-size:var(--s-control-font-size); font-family:var(--font-mono); position:relative;
 }
 .iskg-menu-item:hover { background:var(--cyan-dim); color:var(--cyan); }
 .iskg-menu-sub { padding-right:4px; }

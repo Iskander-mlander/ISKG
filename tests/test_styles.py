@@ -86,6 +86,16 @@ def test_styles_have_expected_geometries() -> None:
         resolve_style("ifaz")["--s-progress-radius"]
     )
     assert _px(cf["--s-frame-padding"]) == _px(c["--s-frame-padding"])
+    # campos de controles/menubar/scrollbar coherentes
+    assert resolve_style("ifaz")["--s-control-gap"] == "6px"
+    assert resolve_style("ifaz")["--s-menubar-height"] == "24px"
+    assert (
+        resolve_style("amplio")["--s-menubar-height"] > resolve_style("ifaz")["--s-menubar-height"]
+    )
+    assert _px(resolve_style("amplio")["--s-scrollbar-size"]) > _px(
+        resolve_style("ifaz")["--s-scrollbar-size"]
+    )
+    assert resolve_style("compacto")["--s-control-gap"] == "4px"
 
 
 def test_style_js_and_css() -> None:
