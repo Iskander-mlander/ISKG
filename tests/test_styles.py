@@ -1,0 +1,140 @@
+"""Tests de estilos (geometría) y de la API Application.set_style (headless).
+
+Cubre:
+- ``iskg.styles.STYLES`` con los 5 base + compuesto, y vars ``--s-*`` válidas.
+- ``resolve_style`` fallback a ``ifaz`` para nombres inválidos.
+- ``style_js``/``style_css`` producen JS/CSS aplicables.
+- ``Application.set_style/current_style/register_style`` headless: estado,
+  evento ``style-changed``, broadcast JS, y fallback a ``ifaz``.
+
+No abren ventana (headless). Ver ``test_e2e_dnd_live.py`` para ventana real.
+"""
+
+from __future__ import annotations
+
+from iskg import Application
+from iskg.styles import (
+    STYLES,
+    available_styles,
+    resolve_style,
+    style_css,
+    style_js,
+    style_vars,
+)
+
+
+def test_available_styles_base() -> None:
+    # Los 5 base + el compuesto deben existir.
+    for name in ("ifaz", "compacto", "amplio", "redondeado", "plano", "compacto+flat"):
+        assert name in STYLES, name
+    assert "ifaz" in available_styles()
+
+
+def test_ifaz_matches_css_defaults() -> None:
+    # El estilo "ifaz" debe coincidir con las métricas del CSS actual
+    # (botón 30px / pad 16 / font 12; entrada 28px / pad 10 / font 12).
+    v = resolve_style("ifaz")
+    assert v["--s-btn-height"] == "30px"
+    assert v["--s-btn-pad-x"] == "16px"
+    assert v["--s-btn-font-size"] == "12px"
+    assert v["--s-entry-height"] == "28px"
+    assert v["--s-entry-pad-x"] == "10px"
+    assert v["--s-entry-font-size"] == "12px"
+    assert v["--s-radius-button"] == "2px"
+    assert v["--s-radius-card"] == "6px"
+    assert v["--s-border-width"] == "1px"
+    assert v["--s-shadow-strength"] == "1.0"
+    assert v["--s-glow"] == "1"
+
+
+def _px(v: str) -> int:
+    """Convierte '24px' a 24 (asume enteros en px)."""
+    return int(str(v).rstrip("px"))
+
+
+def test_styles_have_expected_geometries() -> None:
+    c = resolve_style("compacto")
+    a = resolve_style("amplio")
+    r = resolve_style("redondeado")
+    p = resolve_style("plano")
+    cf = resolve_style("compacto+flat")
+
+    # compacto: más chico que ifaz
+    assert _px(c["--s-btn-height"]) < _px(resolve_style("ifaz")["--s-btn-height"])
+    assert _px(c["--s-btn-pad-x"]) < _px(resolve_style("ifaz")["--s-btn-pad-x"])
+    # amplio: más grande
+    assert _px(a["--s-btn-height"]) > _px(resolve_style("ifaz")["--s-btn-height"])
+    assert _px(a["--s-btn-pad-x"]) > _px(resolve_style("ifaz")["--s-btn-pad-x"])
+    # redondeado: radios mayores
+    assert _px(r["--s-radius-card"]) > _px(resolve_style("ifaz")["--s-radius-card"])
+    # plano: sin sombra/glow, transición 0
+    assert float(p["--s-shadow-strength"]) == 0.0
+    assert p["--s-glow"] == "0"
+    assert p["--s-transition-speed"] == "0s"
+    # compuesto: compacto + flat
+    assert _px(cf["--s-btn-height"]) == _px(c["--s-btn-height"])
+    assert float(cf["--s-shadow-strength"]) == 0.0
+    assert cf["--s-glow"] == "0"
+
+
+def test_style_js_and_css() -> None:
+    js = style_js("compacto")
+    assert js.startswith("iskg_apply_theme({")
+    assert '"--s-btn-height":"24px"' in js
+    css = style_css("plano")
+    assert css.startswith(":root {")
+    assert "--s-shadow-strength: 0.0;" in css
+    # alias
+    assert style_vars("amplio") is resolve_style("amplio")
+
+
+def test_resolve_style_fallback() -> None:
+    assert resolve_style("inexistente") is resolve_style("ifaz")
+
+
+def _collect_broadcast(app: Application) -> list[str]:
+    """Captura los JS emitidos por _broadcast_js (headless)."""
+    out: list[str] = []
+    orig = app._broadcast_js
+    app._broadcast_js = lambda js: (out.append(js), orig(js))[1]  # type: ignore[method-assign]
+    return out
+
+
+def test_set_style_broadcast_and_event() -> None:
+    app = Application("t")
+    events: list[str] = []
+    app.on("style-changed", lambda name: events.append(name))
+    js = _collect_broadcast(app)
+
+    app.set_style("compacto")
+    assert app.current_style() == "compacto"
+    assert events == ["compacto"]
+    assert js and js[-1].startswith("iskg_apply_theme({")
+    assert '"--s-btn-height":"24px"' in js[-1]
+
+    app.set_style("amplio")
+    assert events == ["compacto", "amplio"]
+    assert app.current_style() == "amplio"
+
+
+def test_set_style_invalid_falls_back_to_ifaz() -> None:
+    app = Application("t")
+    events: list[str] = []
+    app.on("style-changed", lambda n: events.append(n))
+    app.set_style("no-existe")
+    assert app.current_style() == "ifaz"
+    assert events == ["ifaz"]
+
+
+def test_register_style() -> None:
+    app = Application("t")
+    app.register_style("mio", {"--s-btn-height": "22px", "--s-radius-button": "0px"})
+    assert "mio" in STYLES
+    app.set_style("mio")
+    assert app.current_style() == "mio"
+
+
+def test_set_style_returns_self() -> None:
+    app = Application("t")
+    assert app.set_style("compacto") is app
+    assert app.register_style("x", {}) is app

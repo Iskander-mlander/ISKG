@@ -662,6 +662,7 @@ class Application:
         self._scanlines = scanlines
         self._vignette = vignette
         self._theme_name = theme
+        self._style_name = "ifaz"
         self._debug = debug
         if debug:
             global _trace_stderr
@@ -1873,6 +1874,46 @@ class Application:
     def current_theme(self) -> str:
         """Return the name of the currently active theme."""
         return self._theme_name
+
+    # ── Estilos (geometría) ─────────────────────────────────────────────
+    # Un estilo aporta vars CSS `--s-*` (tamaños/padding/radios/bordes/sombra/
+    # transición/gap); el tema aporta colores. Se combinan en runtime con el
+    # mismo mecanismo que los temas (``iskg_apply_theme`` sobre ``:root``).
+
+    def set_style(self, name: str) -> Application:
+        """Switch the UI style (geometry) at runtime.
+
+        Args:
+            name: one of ``"ifaz"``, ``"compacto"``, ``"amplio"``,
+                  ``"redondeado"``, ``"plano"``, ``"compacto+flat"``, or a
+                  custom name previously registered via :meth:`register_style`.
+        """
+        from .styles import STYLES, resolve_style, style_js
+
+        # Normaliza a un nombre real (fallback a "ifaz" si no está registrado).
+        resolved = name if name in STYLES else "ifaz"
+        self._style_name = resolved
+        self._broadcast_js(style_js(resolved))
+        self.emit("style-changed", resolved)
+        return self
+
+    def current_style(self) -> str:
+        """Return the name of the currently active style."""
+        return self._style_name
+
+    def register_style(self, name: str, vars_: dict[str, str]) -> Application:
+        """Register a new style for runtime use.
+
+        Args:
+            name: unique style name (e.g. ``"mystyle"``).
+            vars_: dict of CSS custom properties with the ``--s-`` prefix,
+                   e.g. ``{"--s-btn-height": "24px", "--s-radius-button": "0px"}``.
+        """
+        from .styles import STYLES
+
+        STYLES[name] = dict(vars_)
+        self._broadcast_js(f"iskg_apply_theme({json.dumps({name: vars_})});")
+        return self
 
     @property
     def undo_stack(self) -> Any:
