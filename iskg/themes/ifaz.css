@@ -38,6 +38,27 @@
   --radius: 2px;
   --transition-speed: 0.12s;
 
+  /* Estilos (geometría, Fase 2). Defaults idénticos al CSS actual para que
+     el estilo "ifaz" no cambie el primer pintado. El CSS base consumirá
+     estas vars en Fase 3. Ver iskg/styles.py. */
+  --s-btn-height: 30px;
+  --s-btn-pad-x: 16px;
+  --s-btn-font-size: 12px;
+  --s-entry-height: 28px;
+  --s-entry-pad-x: 10px;
+  --s-entry-font-size: 12px;
+  --s-radius-button: 2px;
+  --s-radius-entry: 2px;
+  --s-radius-frame: 2px;
+  --s-radius-card: 6px;
+  --s-radius-pill: 50%;
+  --s-border-width: 1px;
+  --s-border-style: solid;
+  --s-shadow-strength: 1.0;
+  --s-glow: 1;
+  --s-transition-speed: 0.12s;
+  --s-gap-default: 4px;
+
   /* Responsive breakpoints (mobile-first) */
   --bp-xs: 0;
   --bp-sm: 480px;

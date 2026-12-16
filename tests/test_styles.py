@@ -92,6 +92,27 @@ def test_resolve_style_fallback() -> None:
     assert resolve_style("inexistente") is resolve_style("ifaz")
 
 
+def _css_root_vars() -> dict[str, str]:
+    """Lee las vars --s-* del :root de ifaz.css (defaults)."""
+    import re
+    from pathlib import Path
+
+    css = Path(__file__).resolve().parent.parent / "iskg" / "themes" / "ifaz.css"
+    text = css.read_text(encoding="utf-8")
+    root = text[: text.index("}")]
+    return dict(re.findall(r"(--s-[a-z0-9-]+):\s*([^;]+);", root))
+
+
+def test_css_defaults_match_ifaz_style() -> None:
+    """Las vars --s-* del :root (Fase 2) deben coincidir con el estilo ifaz."""
+    css_vars = _css_root_vars()
+    ifaz = resolve_style("ifaz")
+    assert css_vars, "no se encontraron vars --s- en el :root de ifaz.css"
+    for key, val in ifaz.items():
+        assert key in css_vars, f"falta {key} en :root"
+        assert css_vars[key].strip() == val, f"{key}: CSS={css_vars[key]!r} != ifaz={val!r}"
+
+
 def _collect_broadcast(app: Application) -> list[str]:
     """Captura los JS emitidos por _broadcast_js (headless)."""
     out: list[str] = []
