@@ -103,13 +103,19 @@ class TestThemeCss:
 
     def test_buttons_have_fixed_heights_per_size(self):
         """Every button of a given size must share the same height so buttons
-        in a row never look misaligned."""
+        in a row never look misaligned.
+
+        Nota (Fase 3): la altura base vive en ``var(--s-btn-height)`` (definido
+        en ``:root``); las variantes .sm/.lg/.tiny siguen siendo heights
+        literales por tamaño de widget.
+        """
         from iskg.theme import IFAZ_CSS
 
         assert ".iskg-btn.sm, .iskg-btn.small" in IFAZ_CSS
         assert ".iskg-btn.lg, .iskg-btn.large" in IFAZ_CSS
         base = IFAZ_CSS[IFAZ_CSS.index(".iskg-btn {") :]
-        assert "height:30px" in base
+        assert "var(--s-btn-height)" in base
+        assert "height:30px" not in base  # la base ya no tiene height literal
         sm = IFAZ_CSS[IFAZ_CSS.index(".iskg-btn.sm") :]
         assert "height:24px" in sm
 

@@ -130,14 +130,14 @@ html, body {
 /* ===== BUTTON ===== */
 .iskg-btn {
   font-family:var(--font-mono);
-  font-size:12px; letter-spacing:1px;
-  height:30px; line-height:30px;
-  padding:0 16px;
+  font-size:var(--s-btn-font-size); letter-spacing:1px;
+  height:var(--s-btn-height); line-height:var(--s-btn-height);
+  padding:0 var(--s-btn-pad-x);
   background:var(--bg-panel-alt);
-  border:1px solid var(--border-light);
-  color:var(--text); border-radius:var(--radius);
+  border:var(--s-border-width) var(--s-border-style) var(--border-light);
+  color:var(--text); border-radius:var(--s-radius-button);
   cursor:pointer; text-transform:uppercase;
-  transition:all var(--transition-speed); white-space:nowrap;
+  transition:all var(--s-transition-speed); white-space:nowrap;
   display:inline-block; text-align:center; vertical-align:middle;
   box-sizing:border-box;
 }
@@ -212,12 +212,12 @@ html, body {
 /* ===== ENTRY ===== */
 .iskg-entry {
   font-family:var(--font-mono);
-  font-size:12px; color:var(--cyan);
+  font-size:var(--s-entry-font-size); color:var(--cyan);
   background:var(--bg-panel-alt);
-  border:1px solid var(--border);
-  border-radius:var(--radius);
-  padding:5px 10px;
-  height:28px; box-sizing:border-box;
+  border:var(--s-border-width) var(--s-border-style) var(--border);
+  border-radius:var(--s-radius-entry);
+  padding:5px var(--s-entry-pad-x);
+  height:var(--s-entry-height); box-sizing:border-box;
   outline:none;
   transition:border-color var(--transition-speed);
   caret-color:var(--cyan);
