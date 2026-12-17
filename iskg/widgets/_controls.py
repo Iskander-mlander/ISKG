@@ -42,6 +42,23 @@ from ..metrics import (
 )
 
 
+def _active_style_overrides(widget: Any) -> dict[str, float] | None:
+    """Vars de geometría del estilo activo de la app (o None).
+
+    Se usa para que el tamaño mínimo de contenido siga al estilo (Fase 4)
+    sin tocar las constantes globales de ``metrics``. Si la app no tiene
+    estilo activo o el estilo no aporta lo necesario, devuelve ``None``.
+    """
+    try:
+        from .. import metrics
+
+        app = getattr(widget, "app", None)
+        vars_ = app.active_style_vars() if app is not None else None
+        return metrics.style_overrides(vars_)
+    except Exception:  # pragma: no cover
+        return None
+
+
 class Button(Widget):
     """A clickable push button with IFAZ tactical styling.
 
@@ -197,6 +214,13 @@ class Button(Widget):
                 BUTTON_LETTER_SPACING,
                 BUTTON_HEIGHT,
             )
+            # Fase 4: si hay un estilo activo con vars --s-*, usa su geometría
+            # para el tamaño base (no las constantes), sin tocar las globales.
+            ov = _active_style_overrides(self)
+            if ov is not None:
+                fs = int(round(ov["btn_fs"]))
+                pad = int(round(ov["btn_pad"]))
+                h = int(round(ov["btn_h"]))
         w = estimate_text_width(text, fs, pad_x=pad, letter_spacing=ls, extra=BUTTON_BORDER)
         if self._config_dict.get("image"):
             w += BUTTON_ICON_SIZE + BUTTON_ICON_GAP
@@ -347,7 +371,12 @@ class Entry(Widget):
 
     def _own_min_size(self) -> tuple[int, int]:
         w = ENTRY_WIDTH + (ENTRY_CLEAR_WIDTH if self._config_dict.get("show_clear") else 0)
-        return (w, ENTRY_HEIGHT)
+        h = ENTRY_HEIGHT
+        # Fase 4: si hay estilo activo, usa su altura de entrada (tamaño base).
+        ov = _active_style_overrides(self)
+        if ov is not None:
+            h = int(round(ov["entry_h"]))
+        return (w, h)
 
     def _render(self) -> str:
         val = self._config_dict.get("text", "")

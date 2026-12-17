@@ -663,6 +663,7 @@ class Application:
         self._vignette = vignette
         self._theme_name = theme
         self._style_name = "ifaz"
+        self._style_vars: dict[str, str] | None = None
         self._debug = debug
         if debug:
             global _trace_stderr
@@ -1893,6 +1894,7 @@ class Application:
         # Normaliza a un nombre real (fallback a "ifaz" si no está registrado).
         resolved = name if name in STYLES else "ifaz"
         self._style_name = resolved
+        self._style_vars = dict(resolve_style(resolved))
         self._broadcast_js(style_js(resolved))
         self.emit("style-changed", resolved)
         return self
@@ -1900,6 +1902,21 @@ class Application:
     def current_style(self) -> str:
         """Return the name of the currently active style."""
         return self._style_name
+
+    def active_style_vars(self) -> dict[str, str] | None:
+        """Vars CSS (``--s-*``) del estilo activo, o ``None``.
+
+        Se usa para propagar el tamaño mínimo de contenido (Fase 4) y para
+        cualquier cálculo que dependa de la geometría del estilo.
+        """
+        if self._style_vars is not None:
+            return self._style_vars
+        try:
+            from .styles import resolve_style
+
+            return resolve_style(self._style_name)
+        except Exception:  # pragma: no cover
+            return None
 
     def register_style(self, name: str, vars_: dict[str, str]) -> Application:
         """Register a new style for runtime use.

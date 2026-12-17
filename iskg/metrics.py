@@ -73,6 +73,43 @@ PAGINATION_BTN_SIZE = 26
 CHAR_WIDTH_FACTOR = 0.62
 
 
+def style_overrides(vars_: dict[str, str] | None) -> dict[str, float] | None:
+    """Deriva alturas/paddings/fonts de un estilo (vars `--s-*`).
+
+    Devuelve un dict con ``btn_h/btn_pad/btn_fs/entry_h/entry_pad/entry_fs``
+    (floats) si el estilo aporta esas vars; ``None`` si no hay estilo o falta
+    alguna. No muta las constantes del módulo.
+    """
+    if not vars_:
+        return None
+
+    def px(key: str) -> float | None:
+        v = vars_.get(key)
+        if v is None:
+            return None
+        try:
+            return float(str(v).rstrip("px"))
+        except ValueError:
+            return None
+
+    btn_h = px("--s-btn-height")
+    btn_pad = px("--s-btn-pad-x")
+    btn_fs = px("--s-btn-font-size")
+    entry_h = px("--s-entry-height")
+    entry_pad = px("--s-entry-pad-x")
+    entry_fs = px("--s-entry-font-size")
+    if None in (btn_h, btn_pad, btn_fs, entry_h, entry_pad, entry_fs):
+        return None
+    return {  # type: ignore[dict-item]
+        "btn_h": btn_h,
+        "btn_pad": btn_pad,
+        "btn_fs": btn_fs,
+        "entry_h": entry_h,
+        "entry_pad": entry_pad,
+        "entry_fs": entry_fs,
+    }
+
+
 def char_width(font_size: float) -> float:
     """Approximate advance width of one character in the mono UI font."""
     return font_size * CHAR_WIDTH_FACTOR

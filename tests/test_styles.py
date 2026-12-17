@@ -187,3 +187,27 @@ def test_set_style_returns_self() -> None:
     app = Application("t")
     assert app.set_style("compacto") is app
     assert app.register_style("x", {}) is app
+
+
+def test_content_min_size_follows_active_style() -> None:
+    """Fase 4: el tamaño mínimo de un Button/Entry base sigue al estilo activo."""
+    from iskg import Button, Entry
+
+    app = Application("t")
+    btn = Button(text="A", parent=None)
+    entry = Entry(text="x", parent=None)
+
+    # Sin estilo explícito -> ifaz (alturas base 30/28).
+    app.add(btn)
+    app.add(entry)
+    assert btn._content_min_size()[1] == 30
+    assert entry._content_min_size()[1] == 28
+
+    # compacto -> botón 24 (y entrada 24 en el modelo).
+    app.set_style("compacto")
+    assert btn._content_min_size()[1] == 24
+    assert entry._content_min_size()[1] == 24
+
+    # amplio -> botón 36.
+    app.set_style("amplio")
+    assert btn._content_min_size()[1] == 36
