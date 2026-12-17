@@ -69,6 +69,12 @@
   --s-menubar-height: 24px;
   --s-menubar-font-size: 11px;
   --s-menu-item-padding-y: 3px;
+  --s-list-item-padding-y: 3px;
+  --s-list-item-padding-x: 8px;
+  --s-grid-font-size: 11px;
+  --s-grid-cell-padding-y: 3px;
+  --s-tree-font-size: 11px;
+  --s-menubar-item-padding-x: 8px;
 
   /* Responsive breakpoints (mobile-first) */
   --bp-xs: 0;
@@ -537,16 +543,16 @@ textarea[aria-readonly="true"]:focus {
 /* ===== LISTBOX ===== */
 .iskg-listbox {
   background:var(--bg-panel-alt);
-  border:1px solid var(--border);
-  border-radius:var(--radius);
+  border:var(--s-border-width) var(--s-border-style) var(--border);
+  border-radius:var(--s-radius-button);
   overflow-y:auto;
-  font-family:var(--font-mono); font-size:11px;
+  font-family:var(--font-mono); font-size:var(--s-control-font-size);
   min-height:60px;
 }
 .iskg-listbox-item {
-  padding:3px 8px;
+  padding:var(--s-list-item-padding-y) var(--s-list-item-padding-x);
   cursor:pointer;
-  transition:background var(--transition-speed);
+  transition:background var(--s-transition-speed);
 }
 .iskg-listbox-item:hover {
   background:var(--bg-panel-hi);
@@ -907,19 +913,19 @@ textarea[aria-readonly="true"]:focus {
 }
 .iskg-datagrid table {
   width:100%; border-collapse:collapse;
-  font-size:11px; font-family:var(--font-mono);
+  font-size:var(--s-grid-font-size); font-family:var(--font-mono);
 }
 .iskg-datagrid th {
   background:var(--bg-panel-hi); color:var(--cyan);
   font-weight:normal; text-align:left;
-  padding:4px 8px; border-bottom:1px solid var(--border);
+  padding:var(--s-grid-cell-padding-y) 8px; border-bottom:1px solid var(--border);
   cursor:pointer; user-select:none; white-space:nowrap;
   position:sticky; top:0; z-index:1;
 }
 .iskg-datagrid th:hover { color:var(--green); }
 .iskg-datagrid th .arrow { margin-left:4px; font-size:8px; }
 .iskg-datagrid td {
-  padding:3px 8px; border-bottom:1px solid var(--border);
+  padding:var(--s-grid-cell-padding-y) 8px; border-bottom:1px solid var(--border);
   white-space:nowrap;
 }
 .iskg-datagrid tr:nth-child(even) td { background:var(--bg-panel-alt); }
@@ -1024,7 +1030,7 @@ textarea[aria-readonly="true"]:focus {
   align-self:flex-start; height:fit-content;
 }
 .iskg-menubar-item {
-  padding:2px 8px; cursor:pointer; border-radius:var(--s-radius-button);
+  padding:2px var(--s-menubar-item-padding-x); cursor:pointer; border-radius:var(--s-radius-button);
   color:var(--text); font-family:var(--font-mono);
 }
 .iskg-menubar-item:hover { background:var(--border); color:var(--cyan); }
@@ -1115,10 +1121,10 @@ textarea[aria-readonly="true"]:focus {
 /* ===== TREE VIEW ===== */
 .iskg-tree {
   display:flex; flex-direction:column;
-  font-size:11px; font-family:var(--font-mono);
+  font-size:var(--s-tree-font-size); font-family:var(--font-mono);
   background:var(--bg-panel-alt);
-  border:1px solid var(--border);
-  border-radius:var(--radius);
+  border:var(--s-border-width) var(--s-border-style) var(--border);
+  border-radius:var(--s-radius-button);
   overflow:auto;
 }
 .iskg-tree ul { list-style:none; padding-left:16px; margin:0; }
