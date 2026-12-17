@@ -189,6 +189,56 @@ def test_set_style_returns_self() -> None:
     assert app.register_style("x", {}) is app
 
 
+def test_all_styles_have_core_fields() -> None:
+    """Todo estilo debe exponer las vars clave del modelo (sin faltantes)."""
+    core = [
+        "--s-btn-height",
+        "--s-btn-pad-x",
+        "--s-btn-font-size",
+        "--s-entry-height",
+        "--s-entry-pad-x",
+        "--s-entry-font-size",
+        "--s-radius-button",
+        "--s-radius-entry",
+        "--s-radius-frame",
+        "--s-radius-card",
+        "--s-radius-pill",
+        "--s-border-width",
+        "--s-border-style",
+        "--s-shadow-strength",
+        "--s-glow",
+        "--s-transition-speed",
+        "--s-gap-default",
+        # campos ampliados
+        "--s-label-font-size",
+        "--s-frame-padding",
+        "--s-progress-height",
+        "--s-progress-radius",
+        "--s-control-gap",
+        "--s-control-font-size",
+        "--s-control-padding",
+        "--s-scrollbar-size",
+        "--s-menubar-height",
+        "--s-menubar-font-size",
+        "--s-menu-item-padding-y",
+        "--s-list-item-padding-y",
+        "--s-list-item-padding-x",
+        "--s-grid-font-size",
+        "--s-grid-cell-padding-y",
+        "--s-tree-font-size",
+        "--s-menubar-item-padding-x",
+        "--s-menu-radius",
+        "--s-menu-sep-margin-y",
+        "--s-menu-sep-margin-x",
+        "--s-menu-sc-font-size",
+        "--s-menu-ico-font-size",
+    ]
+    for name in available_styles():
+        v = resolve_style(name)
+        missing = [k for k in core if k not in v]
+        assert not missing, f"{name} falta: {missing}"
+
+
 def test_content_min_size_follows_active_style() -> None:
     """Fase 4: el tamaño mínimo de un Button/Entry base sigue al estilo activo."""
     from iskg import Button, Entry
