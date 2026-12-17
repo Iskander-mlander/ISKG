@@ -177,10 +177,16 @@ def test_set_style_invalid_falls_back_to_ifaz() -> None:
 
 def test_register_style() -> None:
     app = Application("t")
-    app.register_style("mio", {"--s-btn-height": "22px", "--s-radius-button": "0px"})
-    assert "mio" in STYLES
-    app.set_style("mio")
-    assert app.current_style() == "mio"
+    try:
+        app.register_style("mio", {"--s-btn-height": "22px", "--s-radius-button": "0px"})
+        assert "mio" in STYLES
+        app.set_style("mio")
+        assert app.current_style() == "mio"
+    finally:
+        # ``register_style`` muta el registro global: sin esta limpieza,
+        # "mio" (2 vars) contamina a ``test_all_styles_have_core_fields``
+        # cuando ambos tests caen en el mismo worker de xdist.
+        STYLES.pop("mio", None)
 
 
 def test_frame_and_label_min_size_follow_style() -> None:
@@ -214,8 +220,13 @@ def test_frame_and_label_min_size_follow_style() -> None:
 
 def test_set_style_returns_self() -> None:
     app = Application("t")
-    assert app.set_style("compacto") is app
-    assert app.register_style("x", {}) is app
+    try:
+        assert app.set_style("compacto") is app
+        assert app.register_style("x", {}) is app
+    finally:
+        # Misma limpieza que en ``test_register_style``: "x" (estilo vacío)
+        # no debe contaminar ``test_all_styles_have_core_fields``.
+        STYLES.pop("x", None)
 
 
 def test_all_styles_have_core_fields() -> None:

@@ -1,5 +1,53 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **`examples/style_editor.py` reescrito como editor de estilos real** —
+  árbol de widgets a la izquierda (8 grupos / 21 hojas: Botones, Entradas,
+  Selección, Superficies, Texto, Progreso, Datos, Menús y barras) y, en el
+  panel derecho, las propiedades del estilo arriba con un control acorde a
+  cada tipo (SpinBox para píxeles, cuatro SpinBoxes para el shorthand de un
+  frame, combo estrecho para radios y estilo de borde, slider para la
+  transición y cuatro checkboxes en dos pares exclusivos para la
+  alineación) y la vista previa en vivo abajo. Los cambios se aplican en
+  caliente (`app.register_style` + `app.set_style`) sobre un estilo de
+  trabajo `<base>-edit` (los built-in de `iskg.styles.STYLES` quedan
+  intactos) y solo se exponen las 34 variables **vivas** que consume
+  `iskg/themes/ifaz.css`; las hojas sin variables propias (Badge, ComboBox,
+  Card, Separator…) dejan el panel de propiedades **vacío** con un aviso,
+  en vez de fingir que los controles del grupo afectan a ese widget. La
+  alineación es una
+  propiedad de la vista previa (`justify-content` + `align-self`), no toca
+  el CSS de la librería. Conserva `build_app()` (tests de render), guardar/
+  cargar/borrar vía `iskg.styles_store`, selector de estilo base, reset y
+  el modo `--auto` (secuencia CI determinista que loguea por stdout y
+  cierra; verificado bajo `xvfb-run`, exit 0).
+
+- **Selección unitaria y paneles redimensionables en `examples/style_editor.py`** —
+  al elegir un widget del árbol solo se editan *sus* propiedades y solo se
+  previsualiza *ese* widget (21 previsualizaciones, una por hoja; un grupo
+  enseña a la vez las de sus hojas). Los tres paneles van separados por
+  splitters arrastrables (`PanedWindow` de la propia librería: árbol ⟷
+  derecha, y props ⟷ vista previa), y tanto la posición de los dos
+  divisores como la geometría de la ventana (posición y tamaño) se
+  recuerdan entre sesiones en `user_config_dir()/style_editor_layout.json`,
+  grabados al cerrar y cada vez que se arrastra un divisor. En `--auto`
+  ese fichero se redirige a uno temporal para no pisar la geometría real.
+  De paso se evita que las filas de propiedades se compriman cuando no
+  caben (`flex:0 0 auto` en filas y muestras): el panel hace scroll en
+  lugar de recortarlas.
+
+### Fixed
+
+- **Fuga del registro de estilos en los tests** —
+  `tests/test_styles.py::test_register_style` y
+  `::test_set_style_returns_self` dejaban `"mio"` y `"x"` en el dict global
+  `iskg.styles.STYLES` (compartido entre los workers de xdist), de modo que
+  `test_all_styles_have_core_fields` fallaba de forma intermitente. Ambos
+  tests limpian su registro en un `finally`.
+
 ## [0.4.75] — 2026-12-09
 
 ### Added — automatización de demos interactivos (sin intervención manual)
