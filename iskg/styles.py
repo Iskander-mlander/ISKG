@@ -243,7 +243,9 @@ STYLES: dict[str, dict[str, str]] = {
         menu_sep_margin_x=6,
         menu_sc_font_size=9,
         menu_ico_font_size=12,
-        transition_speed=0.08,
+        shadow_strength=0.0,
+        glow_enabled=False,
+        transition_speed=0.0,
         gap_default=2,
     ),
 }
