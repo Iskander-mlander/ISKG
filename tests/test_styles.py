@@ -96,6 +96,13 @@ def test_styles_have_expected_geometries() -> None:
         resolve_style("ifaz")["--s-scrollbar-size"]
     )
     assert resolve_style("compacto")["--s-control-gap"] == "4px"
+    # menú / separador / icones coherentes
+    assert resolve_style("ifaz")["--s-menu-radius"] == "4px"
+    assert resolve_style("ifaz")["--s-menu-sep-margin-y"] == "3px"
+    assert _px(resolve_style("amplio")["--s-menu-radius"]) > _px(
+        resolve_style("ifaz")["--s-menu-radius"]
+    )
+    assert resolve_style("ifaz")["--s-menu-sc-font-size"] == "9px"
 
 
 def test_style_js_and_css() -> None:
