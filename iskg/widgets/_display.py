@@ -103,6 +103,17 @@ class Label(Widget):
             font_size = float(raw_fs)
         except (TypeError, ValueError):
             font_size = LABEL_FONT_SIZE
+        # Fase 4 residual: si hay estilo activo, respeta --s-label-font-size
+        # salvo que el usuario haya fijado un font_size explícito.
+        if "font_size" not in self._config_dict and "font-size" not in self._config_dict:
+            try:
+                from ._controls import _active_style_overrides
+
+                ov = _active_style_overrides(self)
+                if ov is not None and ov.get("label_fs") is not None:
+                    font_size = float(ov["label_fs"])
+            except Exception:
+                pass
         lines = str(text if text is not None else "").splitlines() or [""]
         h = LABEL_HEIGHT if len(lines) <= 1 else LABEL_LINE_HEIGHT * len(lines)
         return (estimate_text_width(text, font_size, pad_x=LABEL_PAD_X), h)

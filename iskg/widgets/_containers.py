@@ -170,10 +170,16 @@ class Frame(Widget):
         return ""
 
     def _own_min_size(self) -> tuple[int, int]:
-        # Frame chrome: CSS padding 6px + border 1px on each side, plus the
-        # header strip when the frame has a title. These ADD to the children
-        # contribution (see _content_min_size override).
-        chrome = 2 * (FRAME_PADDING + FRAME_BORDER)
+        # Frame chrome: CSS padding/border (+ header si tiene título). Se suma
+        # a los hijos (_content_min_size). Fase 4 residual: si hay estilo
+        # activo con --s-frame-padding, lo usa para el padding.
+        from ._controls import _active_style_overrides
+
+        pad = FRAME_PADDING
+        ov = _active_style_overrides(self)
+        if ov is not None and ov.get("frame_pad") is not None:
+            pad = int(round(ov["frame_pad"]))
+        chrome = 2 * (pad + FRAME_BORDER)
         h = chrome + (FRAME_HEADER_HEIGHT if self._config_dict.get("text") else 0)
         return (chrome, h)
 

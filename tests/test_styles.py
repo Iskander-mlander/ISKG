@@ -183,6 +183,35 @@ def test_register_style() -> None:
     assert app.current_style() == "mio"
 
 
+def test_frame_and_label_min_size_follow_style() -> None:
+    """Fase 4 residual: Frame (padding) y Label (font-size) siguen al estilo."""
+    from iskg import Frame, Label
+
+    app = Application("t")
+    frame = Frame(text="título", parent=None)
+    label = Label(text="hola", parent=None)
+    app.add(frame)
+    app.add(label)
+
+    # ifaz: frame chrome = 2*(6+1)=14 + header 20 = 34
+    assert frame._own_min_size()[1] == 34
+    # compacto: frame padding 4 -> chrome 2*(4+1)=10 + 20 = 30
+    app.set_style("compacto")
+    assert frame._own_min_size()[1] == 30
+    # amplio: frame padding 10 -> chrome 2*(10+1)=22 + 20 = 42
+    app.set_style("amplio")
+    assert frame._own_min_size()[1] == 42
+
+    # Label: ifaz font 11; amplio font 12 (más ancho). Verificamos el ancho
+    # crece con el font del estilo (misma text).
+    assert label._own_min_size()[0] > 0
+    app.set_style("amplio")
+    w_wide = label._own_min_size()[0]
+    app.set_style("compacto")
+    w_narrow = label._own_min_size()[0]
+    assert w_wide > w_narrow
+
+
 def test_set_style_returns_self() -> None:
     app = Application("t")
     assert app.set_style("compacto") is app

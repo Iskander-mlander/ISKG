@@ -98,6 +98,8 @@ def style_overrides(vars_: dict[str, str] | None) -> dict[str, float] | None:
     entry_h = px("--s-entry-height")
     entry_pad = px("--s-entry-pad-x")
     entry_fs = px("--s-entry-font-size")
+    frame_pad = px("--s-frame-padding")
+    label_fs = px("--s-label-font-size")
     if None in (btn_h, btn_pad, btn_fs, entry_h, entry_pad, entry_fs):
         return None
     return {  # type: ignore[dict-item]
@@ -107,6 +109,9 @@ def style_overrides(vars_: dict[str, str] | None) -> dict[str, float] | None:
         "entry_h": entry_h,
         "entry_pad": entry_pad,
         "entry_fs": entry_fs,
+        # opcionales (Frame/Label): se resuelven con defaults del caller si None
+        "frame_pad": frame_pad,
+        "label_fs": label_fs,
     }
 
 
