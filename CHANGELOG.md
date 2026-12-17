@@ -39,7 +39,44 @@
   caben (`flex:0 0 auto` en filas y muestras): el panel hace scroll en
   lugar de recortarlas.
 
+- **Selección instantánea en `examples/style_editor.py`** — cambiar de
+  nodo en el árbol pasó de **2,3–4,8 s** de bloqueo (56 `evaluate_js`
+  síncronos, uno por fila y por muestra) a **13–55 ms** (1–2 evaluaciones):
+  la visibilidad de las 34 filas y de las 21 muestras se manda en un solo
+  lote (`iskg_set_visible` de todas de una vez) en lugar de recorrer el
+  setter síncrono de `Widget.visible` widget por widget, y el resto de la
+  selección va dentro de `Application.sync_batch()`.
+
+- **El árbol de widgets llena su panel** — `TreeView` acepta
+  `width=None` / `height=None` (tipos ampliados a `int | None`) para no
+  fijar tamaño y que sea el contenedor quien lo estire
+  (`pack(fill=...)` / `flex`); sin esto se emitía `width:Nonepx` en el
+  HTML. El editor deja el árbol sin tamaño fijo, de modo que ocupa todo el
+  frame «Widgets» y crece al arrastrar el splitter (antes estaba clavado
+  en 236×560 y dejaba un hueco).
+
 ### Fixed
+
+- **Un `Frame` oculto salía visible en el HTML inicial** —
+  `Frame._render()` añadía el `display:flex` del contenedor *después* del
+  `display:none` que antepone `_render_style()`, y al ser la última
+  declaración ganaba: con `hidden=True` el elemento se renderizaba visible
+  y el DOM no concordaba con el estado de Python hasta que un
+  `iskg_set_visible` posterior lo corregía (en `examples/style_editor.py`
+  eso dejaba las 34 filas y las 21 muestras visibles al arrancar, porque
+  la selección inicial se procesa antes de que exista el DOM y la
+  visibilidad ahora se manda por diferencias). `display:none` va al final
+  cuando el frame está oculto; test
+  `test_widgets_containers.py::test_hidden_frame_wins_over_container_display`.
+
+- **El borrador del editor ya no puede pisar el estilo original** —
+  `examples/style_editor.py` mantiene el estilo de trabajo en
+  `<base>-edit` **siempre distinto del base** (si coincidiera,
+  `register_style` sobrescribiría el original en el propio proceso de
+  edición) y **guardar exige un nombre nuevo**: ni el estilo que se está
+  editando ni ninguno ya conocido se reescriben (solo los creados en la
+  misma sesión, que sí se pueden volver a guardar). `--auto` comprueba que
+  guardar sobre el base queda rechazado.
 
 - **Fuga del registro de estilos en los tests** —
   `tests/test_styles.py::test_register_style` y

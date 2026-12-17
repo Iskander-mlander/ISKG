@@ -69,6 +69,31 @@ class TestFrame:
         html = f._render()
         assert "display:none" in html
 
+    def test_hidden_frame_wins_over_container_display(self):
+        """Un Frame oculto sale oculto en el HTML inicial.
+
+        `_render_style()` antepone `display:none`, pero `Frame._render()`
+        añade después el `display:flex` del contenedor: como era la última
+        declaración, ganaba y el frame salía **visible** (el DOM no
+        concordaba con `hidden` hasta que un `iskg_set_visible` posterior lo
+        corregía). Hay que comprobarlo suelto y dentro de un padre.
+        """
+
+        def last_display(html: str, widget_id: str) -> str:
+            style = html.split(f'id="{widget_id}"', 1)[1].split('style="', 1)[1]
+            style = style.split('"', 1)[0]
+            decls = [d.strip() for d in style.split(";") if d.strip().startswith("display")]
+            return decls[-1] if decls else ""
+
+        solo = Frame(hidden=True)
+        Label(parent=solo, text="a").pack()
+        assert last_display(solo._render(), solo._id) == "display:none"
+
+        padre = Frame(skip_hidden=False)
+        hijo = Frame(parent=padre, hidden=True)
+        Label(parent=hijo, text="b").pack()
+        assert last_display(padre._render(), hijo._id) == "display:none"
+
     def test_height_mode_percent(self):
         f = Frame(height_mode="percent")
         Label(f, text="a").pack()

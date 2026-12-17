@@ -673,6 +673,9 @@ class TreeView(Widget):
     Config options: ``items``, ``selectmode`` (``"single"`` default or
     ``"multiple"``/``"extended"``), ``command``.
 
+    ``width``/``height`` accept ``None`` to opt out of a fixed size and let
+    the container stretch the tree (``pack(fill=...)`` / ``flex``).
+
     In ``"multiple"`` mode the tree keeps a set of selected paths exposed
     via :attr:`selected_paths`; :attr:`selected_path` is kept for
     backwards compatibility (first selected path, or ``""``).
@@ -684,8 +687,8 @@ class TreeView(Widget):
         self,
         parent: Widget | None = None,
         items: list | None = None,
-        width: int = 200,
-        height: int = 200,
+        width: int | None = 200,
+        height: int | None = 200,
         selectmode: str = "single",
         command: Callable | None = None,
         **kwargs: Any,
@@ -853,8 +856,10 @@ class TreeView(Widget):
     def _render(self) -> str:
         items = self._config_dict.get("items", [])
         selected = set(self._selected_paths_list())
-        width = self._config_dict.get("width", 200)
-        height = self._config_dict.get("height", 200)
+        # ``width``/``height`` (incluido ``None``) ya los emite
+        # ``_render_style()`` vía ``_CONFIG_TO_CSS``: sin tamaño fijo no se
+        # escribe la declaración y el árbol adopta la que le dé su contenedor
+        # (``pack(fill=...)`` / ``flex``).
         style = self._render_style()
 
         def render_items(items_list, depth: int = 0, parent_path: str = "") -> str:
@@ -890,7 +895,7 @@ class TreeView(Widget):
 
         attrs = self._render_attrs()
         inner = render_items(items)
-        return f'''<div id="{self._id}" class="iskg-tree" style="{style}width:{width}px;height:{height}px;" {attrs}>
+        return f'''<div id="{self._id}" class="iskg-tree" style="{style}" {attrs}>
   <ul>{inner}</ul>
 </div>'''
 

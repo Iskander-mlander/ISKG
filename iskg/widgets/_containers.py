@@ -323,6 +323,14 @@ class Frame(Widget):
                 mw, mh = self._content_min_size()
                 style += f"display:flex;flex-direction:column;min-width:{mw}px;min-height:{mh}px;{h_fill}"
 
+        # `_render_style()` antepone `display:none` cuando el frame está
+        # oculto, pero el `display:flex` del contenedor se añade *después* y
+        # gana por ser la última declaración: un Frame `hidden=True` salía
+        # **visible** en el HTML inicial y el DOM no concordaba con el estado
+        # de Python (solo lo arreglaba un `iskg_set_visible` posterior).
+        if self._config_dict.get("hidden"):
+            style += "display:none;"
+
         cls = "iskg-frame"
         if self.flat:
             cls += " iskg-frame-flat"

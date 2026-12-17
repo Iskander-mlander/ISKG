@@ -524,6 +524,9 @@ _align: dict[str, str] = {"h": "flex-start", "v": "flex-start"}
 _base = "ifaz"
 _work = "ifaz-edit"
 _loading = False
+# Estilos creados en *esta* sesión: son los únicos que se pueden volver a
+# guardar (el resto ya existen y no se pisan).
+_saved_this_session: set[str] = set()
 
 # ── Persistencia de la ventana (geometría + splitters) ──────────────────────
 
@@ -781,12 +784,16 @@ def _apply_align() -> None:
     h = "center" if len(_align_h) > 1 and _align_h[1].checked else "flex-start"
     v = "flex-end" if len(_align_v) > 1 and _align_v[1].checked else "flex-start"
     _align["h"], _align["v"] = h, v
-    # Vertical: justify-content del contenedor de la vista previa.
-    _preview_host.config(justify_content=v)
-    # Horizontal: align-self de cada muestra (mantiene su ancho natural).
-    for frame in _preview_frames.values():
-        frame.config(align_self=h)
-        _align_children(frame, h)
+    # sync_batch: alinear recorre las 21 muestras y todos sus descendientes;
+    # sin lote sería una evaluación JS por widget.
+    batch = _app.sync_batch() if _app is not None else contextlib.nullcontext()
+    with batch:
+        # Vertical: justify-content del contenedor de la vista previa.
+        _preview_host.config(justify_content=v)
+        # Horizontal: align-self de cada muestra (mantiene su ancho natural).
+        for frame in _preview_frames.values():
+            frame.config(align_self=h)
+            _align_children(frame, h)
 
 
 def _align_children(widget: Frame, value: str) -> None:
@@ -822,11 +829,40 @@ def _set_align(horizontal: str, vertical: str) -> None:
 # ── Selección del árbol ─────────────────────────────────────────────────────
 
 
+def _queue_visible(widget: Any, show: bool, pending: list[tuple[str, bool]]) -> None:
+    """Anota la visibilidad de *widget* sin emitir JS (se manda en un lote).
+
+    ``Widget.visible`` lanza una llamada JS **síncrona** por widget, y con 34
+    filas + 21 muestras eso eran 56 idas y vuelta al WebView: en torno a 2-5
+    segundos de bloqueo por cada clic del árbol. Aquí solo se actualiza el
+    estado Python y la vista previa JS se envía de una sola vez con
+    :func:`_flush_visible`. Los tres contenedores implicados (``props``,
+    ``_preview_host``) usan ``skip_hidden=False``, así que todos los elementos
+    ya están en el DOM y no hay que montar ninguno.
+    """
+    if bool(widget._config_dict.get("hidden", False)) == (not show):
+        return
+    widget._config_dict["hidden"] = not show
+    pending.append((widget._id, show))
+
+
+def _flush_visible(pending: list[tuple[str, bool]]) -> None:
+    """Aplica en **una** evaluación JS lo anotado por :func:`_queue_visible`."""
+    if not pending or _app is None:
+        return
+    js = ";".join(f'iskg_set_visible("{wid}",{str(show).lower()})' for wid, show in pending)
+    _app.execute_js(js)
+
+
 def _select(path: str) -> None:
     """Muestra *solo* las propiedades y la vista previa del nodo indicado.
 
     Elegir una hoja deja visible únicamente su previsualización y sus
     propiedades; elegir un grupo deja ver las de todas sus hojas.
+
+    Todo lo que se pueda agrupar va dentro de ``sync_batch()`` (una sola
+    evaluación JS al salir) y la visibilidad se manda aparte en un lote, para
+    que cambiar de nodo cueste ~2 evaluaciones en lugar de 56.
     """
     parts = [p for p in path.split("/") if p]
     if not parts:
@@ -849,34 +885,40 @@ def _select(path: str) -> None:
         own_vars = leaf["vars"] if "vars" in leaf else group["vars"]
         shown = own_vars
 
-    for var, row in _rows.items():
-        row.visible = var in shown
-
-    if _selection_label is not None:
-        _selection_label.text = f"Selección: {group['name']}" + (
-            f" → {leaf['name']}" if leaf is not None else ""
-        )
-    if _hint is not None:
-        if own_vars == []:
-            _hint.text = (
-                f"«{leaf['name']}» no tiene variables --s propias: "
-                f"no hay nada que editar aquí (su estilo vive en el CSS del tema)."
-            )
-            _hint.visible = True
-        else:
-            _hint.visible = False
-
     wanted = (
         {f"{group['name']}/{w['name']}" for w in group["widgets"]}
         if leaf is None
         else {f"{group['name']}/{leaf['name']}"}
     )
-    for key, frame in _preview_frames.items():
-        frame.visible = key in wanted
 
-    if _tree is not None and _tree.selected_path != path:
-        _tree.selected_path = path
-    _apply_align()
+    pending: list[tuple[str, bool]] = []
+    batch = _app.sync_batch() if _app is not None else contextlib.nullcontext()
+    with batch:
+        for var, row in _rows.items():
+            _queue_visible(row, var in shown, pending)
+
+        if _selection_label is not None:
+            _selection_label.text = f"Selección: {group['name']}" + (
+                f" → {leaf['name']}" if leaf is not None else ""
+            )
+        if _hint is not None:
+            if own_vars == []:
+                _hint.text = (
+                    f"«{leaf['name']}» no tiene variables --s propias: "
+                    f"no hay nada que editar aquí (su estilo vive en el CSS del tema)."
+                )
+                _queue_visible(_hint, True, pending)
+            else:
+                _queue_visible(_hint, False, pending)
+
+        for key, frame in _preview_frames.items():
+            _queue_visible(frame, key in wanted, pending)
+
+        if _tree is not None and _tree.selected_path != path:
+            _tree.selected_path = path
+        _apply_align()
+
+    _flush_visible(pending)
     if leaf is not None and leaf["name"] == "Menú":
         _open_menu_preview()
 
@@ -921,10 +963,15 @@ def _refresh_saved() -> None:
 
 
 def _set_base(name: str, vars_: dict[str, str] | None = None) -> None:
-    """Cambia el estilo base; el de trabajo pasa a ser ``<base>-edit``."""
+    """Cambia el estilo base; el de trabajo pasa a ser ``<base>-edit``.
+
+    El de trabajo **nunca** puede coincidir con el base: si coincidiera,
+    ``register_style`` pisaría el estilo original en el propio proceso de
+    edición.
+    """
     global _base, _work, _vars
     _base = name
-    _work = name if name.endswith("-edit") else f"{name}-edit"
+    _work = f"{name}-edit"
     _vars = dict(vars_ if vars_ is not None else resolve_style(name))
     if _base_combo is not None and _base_combo.value != name:
         _base_combo.value = name
@@ -943,18 +990,29 @@ def _on_base(_event: object = None) -> None:
 
 
 def _save() -> None:
+    """Guarda el borrador exigiendo un **nombre nuevo**.
+
+    Ni el estilo que se está editando ni ningún otro ya conocido se pisan:
+    el original queda intacto en memoria y en disco. Solo se permite
+    sobrescribir un estilo creado en *esta* sesión (el propio borrador).
+    """
     if _app is None or _name_entry is None:
         return
     name = (_name_entry.text or "").strip()
     if not name:
         _log("guardar: falta nombre")
         return
-    # Un built-in nunca se sobrescribe: se guarda con sufijo.
-    if name in available_styles() and name not in store.list_user_styles():
-        name = f"{name}-custom"
+    taken = (set(available_styles()) | set(store.list_user_styles())) - _saved_this_session
+    if name in (_base, _work) or name in taken:
+        _log(
+            f"guardar: '{name}' ya existe; hace falta un nombre nuevo "
+            f"(el estilo base '{_base}' y los existentes no se pisan)"
+        )
+        return
     path = store.save_style(name, dict(_vars))
     _app.register_style(name, dict(_vars))
-    _log(f"guardado '{name}' en {path}")
+    _saved_this_session.add(name)
+    _log(f"guardado '{name}' en {path} (borrador de '{_base}')")
     _refresh_saved()
     _refresh_status()
 
@@ -1126,6 +1184,7 @@ def build_app() -> Application:
     _units.clear()
     _loading = False
     _menu_preview = None
+    _saved_this_session.clear()
 
     # Geometría y splitters de la sesión anterior (si los hay).
     _layout = _load_layout()
@@ -1163,9 +1222,11 @@ def build_app() -> Application:
     )
     _pw_main.grid(row=1, column=0, columnspan=2, sticky="nsew", padx=12, pady=(0, 6))
 
-    # Izquierda: árbol de widgets.
+    # Izquierda: árbol de widgets. Sin ancho ni alto fijos y con flex="1":
+    # con width/height fijos el árbol dejaba un hueco grande dentro del
+    # frame (y a la derecha al ensanchar el splitter).
     left = Frame(parent=_pw_main, text="Widgets", fit=False, height_mode="flex")
-    _tree = TreeView(parent=left, items=_tree_items(), width=236, height=560)
+    _tree = TreeView(parent=left, items=_tree_items(), width=None, height=None, flex="1")
     _tree.pack(side="top", fill="x")
     _tree.bind("select", _on_tree)
     Label(
@@ -1258,8 +1319,9 @@ def build_app() -> Application:
     Button(parent=bar2, text="Reset al estilo base", command=_reset).pack(side="left")
 
     # Estado inicial: base "ifaz", trabajo "ifaz-edit", grupo Botones.
+    # El de trabajo siempre es distinto del base (ver _set_base).
     _base = app.current_style()
-    _work = f"{_base}-edit" if not _base.endswith("-edit") else _base
+    _work = f"{_base}-edit"
     _vars = dict(resolve_style(_base))
     _populate(_vars)
     _select(_CATALOG[0]["name"])
@@ -1282,10 +1344,15 @@ def build_app() -> Application:
 
 
 def _auto_session(app: Application) -> None:
-    """Secuencia CI: editar, alinear, guardar, cargar, borrar y cerrar."""
+    """Secuencia CI: editar, guardar con nombre nuevo, cargar, borrar, cerrar."""
 
     def log(msg: str) -> None:
         _log(f"auto: {msg}")
+
+    # Restos de una corrida anterior: guardar obliga a nombre nuevo, así que
+    # hay que partir de cero.
+    if store.delete_style("auto-editado"):
+        log("limpié auto-editado de una corrida anterior")
 
     def step1() -> None:
         _select("Botones/Botón")
@@ -1299,6 +1366,12 @@ def _auto_session(app: Application) -> None:
         assert _name_entry is not None
         _name_entry.text = "auto-editado"
         _save()
+        # El estilo que se está editando no se puede pisar.
+        before = list(store.list_user_styles())
+        _name_entry.text = _base
+        _save()
+        after = list(store.list_user_styles())
+        log(f"guardar sobre el base '{_base}' rechazado -> {before == after} ({after})")
 
     def step3() -> None:
         loaded = store.load_style("auto-editado")
