@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **README — `iskg --version` sin versión hardcodeada** — el comentario
+  decía `# 0.4.75` y había que tocarlo en cada release (en 0.4.77 seguía
+  diciendo 0.4.75). Ahora describe el comando (`# print the installed
+  version`), igual que el resto del bloque CLI, y no vuelve a caducar.
+
 ## [0.4.77] — 2026-12-18
 
 ### Changed

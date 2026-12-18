@@ -200,7 +200,7 @@ pip install -e .
 Once installed, `iskg` is on your `PATH`:
 
 ```bash
-iskg --version           # 0.4.75
+iskg --version           # print the installed version
 iskg info                # environment, Python, backends
 iskg widgets             # list all public classes
 iskg themes              # list runtime themes (set_theme names)
