@@ -339,8 +339,10 @@ cambiarlo a ``VBox``.
 
 Si una prop no tiene camino incremental, el escape hatch es
 ``Widget.rerender()``, que reemplaza el DOM y re-engancha el JS de
-inicialización. Ver ``docs/PLAN_MEJORAS.md`` (roadmap, punto 3) para el
-contrato completo y los tests correspondientes.
+inicialización. El contrato completo de ``_sync``/``rerender`` (aplazado,
+agrupado con ``sync_batch`` y deduplicado) está en :doc:`bridge`; los
+tests viven en ``tests/test_roadmap_improvements.py``,
+``tests/test_sync_dedup.py`` y ``tests/test_show_mount.py``.
 
 El sync tiene además un **dedup**: si el JS generado es idéntico al último
 emitido no se vuelve a enviar, para no evaluar el mismo update en cada

@@ -1,9 +1,21 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.77] — 2026-12-18
 
 ### Changed
 
+- **README — sección *Features* aligerada**: cada bullet queda como
+  *etiqueta + una línea*, sin enumerar los widgets ni el resto de APIs
+  (comandos del CLI, validadores, fuentes, flags de ventana…). De paso la
+  cifra se corregía de «101» a **85**: es el número real de clases
+  `Widget` (`iskg widgets` lista las 118 clases públicas).
+- **README — Quick start**: se añade el guard
+  `if __name__ == "__main__":`, igual que los 5 scaffolds de `iskg new`,
+  para que importar el snippet no arranque la ventana. Verificado
+  ejecutándolo: 0 warnings de config desconocida, los 10 widgets en el
+  HTML y todos los callbacks en verde (`on_greet`,
+  `slider.bind("change")` → `ProgressBar`, cambio de tema desde el
+  `ComboBox`).
 - **Los 10 demos de `examples/` quedan cubiertos por el smoke test de
   render** — `tests/test_examples_render.py` parametriza sobre todos los
   `*.py` de `examples/` y hacía `skip` en los 3 que no exponían
@@ -15,6 +27,14 @@
   parametrización en vez de contar como skip. **1432 tests, 0 skip**
   (antes 1430 + 3). De paso se limpiaron dos asignaciones sin uso que
   ahora ruff detecta al pasar a ser variables locales (`cb2`, `sv`).
+
+### Removed
+
+- **`docs/PLAN_MEJORAS.md`** — roadmap de trabajo interno, ya agotado (los
+  5 puntos de su estado general van marcados como hechos) y sin sitio en
+  la documentación pública. La única referencia viva (`docs/api.rst`)
+  apunta ahora a `docs/bridge.rst`, que documenta el contrato de
+  `_sync`/`rerender` y sus escape hatches.
 
 ## [0.4.76] — 2026-12-18
 

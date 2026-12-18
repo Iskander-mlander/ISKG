@@ -24,26 +24,21 @@ See [CHANGELOG.md](CHANGELOG.md) for what's new in each release and the full his
 
 ## Features
 
-- **101 widgets** across 5 families:
-  *inputs* (Button, Entry, CheckBox, RadioButton, ComboBox, Slider, Scale, SpinBox, ToggleSwitch, RangeSlider, SearchCtrl, ColorPicker, FontPicker, DirectoryPicker, ImagePicker, DatePicker, TimePicker, DateTimePicker, Calendar),
-  *display* (Label, IconLabel, ImageBox, ProgressBar, ProgressCircle, RadialGauge, Knob, LEDDisplay, IndicatorLED, StatusBar, Spinner, Clock, Badge, Avatar, Carousel, RichText, Text, LogViewer, Tooltip, MarkdownViewer, Animate, Responsive),
-  *charts* (BarChart, PieChart, ScatterPlot, Heatmap, GanttChart, Sparkline, TimeSeriesGraph, Canvas, GraphicsView),
-  *containers* (Frame, ScrolledFrame, Notebook, TabBar, PanedWindow, Box, HBox, VBox, Spacer, Separator, ToolBar, MdiArea, MdiSubWindow, Modal, DropTarget, FileBrowser, ScrollBar, Card, Accordion, Breadcrumb, Pagination, Chip),
-  *data & infra* (ListBox, DataGrid, TreeView, MenuBar, MessageDialog, PropertyGrid, CommandPalette, CodeEditor, Terminal, JSONEditor, SystemTray, Toast, UndoRedoBar, UndoStack, UndoButton, RedoButton, SetAttrCommand).
-- **16 built-in themes** (`app.set_theme("dracula")`, `iskg themes`), switchable at runtime — plus a custom theme registry.
-- **Runtime styles** — a second axis of theming that changes *geometry* (heights, paddings, fonts, radii), not colors: `app.set_style("compacto")` / `register_style()` / `current_style()` / `active_style_vars()` plus the `style-changed` event, with helpers in `iskg.styles` (`available_styles`, `resolve_style`, `style_vars`, `style_css`, `style_js`). User styles persist as JSON in `iskg.styles_store` (`save_style`, `load_style`, `delete_style`, `list_user_styles`, `all_styles`, `register_user_styles`, `import_style`/`export_style`), and `examples/style_editor.py` is a full editor for them (widget tree + editable properties + live preview, unit selection, draggable splitters whose layout is remembered, `--auto` for CI).
-- **`iskg` CLI** with `iskg new`, `iskg run`, `iskg check`, `iskg bundle --standalone|--exe`, and introspection commands (`iskg info`, `iskg widgets`, `iskg themes`).
-- **Form validation** (`Form` + 8 validators: `Required`, `Range`, `Length`, `Pattern`, `Email`, `URL`, `Number`, `Custom`).
-- **I18n / L10n**: `tr()` / `_()` with JSON or `.mo` catalogues, `format_number` / `format_date`, `use_language()` context manager.
-- **Content-safe layout**: frames and the window propagate the natural minimum size of their content (`Widget._content_min_size()`, `fit=False` opt-out, `Application(min_size=False)` to disable) so widgets are never covered when resizing; shared defaults in `iskg.metrics`.
-- **Debug tools**: bridge trace (`app.trace()` / `trace_clear()`), widget tree dumps (`app.dump_tree()` / `app.dump_tree_text()` / `Widget.dump()`), `qDebug` / `qInfo` / `qWarning` / `qCritical` print helpers, `WidgetInspector` (Alt+I, click-to-inspect panel + `widget-picked` event), `fps_meter`, `enable_hot_reload` for CSS.
-- **Cross-platform**: Linux, Windows, macOS, BSD (same codebase). XDG paths on Linux, `~/Library/Application Support` on macOS, `%APPDATA%` on Windows.
-- **Zero HTTP**: no server, no ports, no browser tabs — just a window.
-- **JS bridge**: bidirectional Python ↔ JavaScript calls for real-time UI updates.
-- **`.tooltip` on every widget**: set via property or `config()`.
-- **`after()` timers**: cancellable timer objects with `.cancel()` and `.running`.
-- **Window flags for overlays**: `Application(on_top=True, frameless=True, easy_drag=True, x=..., y=...)`, live `on_top()` toggle, real `geometry()` position, and `pywebview.api.resize(w, h)` / `pywebview.api.pause_drag()` for custom HTML resize grips on frameless windows.
-- **7 embedded fonts** (SIL OFL): [Inter](https://rsms.me/inter/), [JetBrains Mono](https://www.jetbrains.com/lp/mono/), [Nunito](https://fonts.google.com/specimen/Nunito), [Manrope](https://manropefont.com/), [Space Grotesk](https://fonts.google.com/specimen/Space+Grotesk), [Fira Sans](https://fonts.google.com/specimen/Fira+Sans), [Playfair Display](https://fonts.google.com/specimen/Playfair+Display) — no CDN, todo embebido.
+- **85 widgets** across 5 families — inputs, display, charts, containers and data & infra (`iskg widgets` prints the full list).
+- **16 built-in themes** switchable at runtime (`app.set_theme("dracula")`, `iskg themes`), plus a custom theme registry.
+- **Runtime styles** — a second axis of theming that changes *geometry* (heights, paddings, fonts, radii) instead of colors: `app.set_style()` / `register_style()` / `current_style()`, with helpers in `iskg.styles`, JSON persistence in `iskg.styles_store` and a full editor in `examples/style_editor.py`.
+- **`iskg` CLI** — scaffold, run, check and bundle a project, plus introspection commands (`iskg new|run|check|bundle`, `iskg info|widgets|themes`).
+- **Form validation** — `Form` with 8 built-in validators.
+- **I18n / L10n** — `tr()` / `_()` with JSON or `.mo` catalogues, plus number and date formatting.
+- **Content-safe layout** — frames and the window propagate the natural minimum size of their content, so widgets are never covered when resizing.
+- **Debug tools** — bridge trace, widget tree dumps, `qDebug`-style print helpers, `WidgetInspector` (Alt+I), FPS meter and CSS hot reload.
+- **Cross-platform** — Linux, Windows, macOS and BSD from a single codebase, with the native config path on each.
+- **Zero HTTP** — no server, no ports, no browser tabs: just a window.
+- **JS bridge** — bidirectional Python ↔ JavaScript calls for real-time UI updates.
+- **`.tooltip` on every widget** — set via property or `config()`.
+- **`after()` timers** — cancellable timer objects with `.cancel()` and `.running`.
+- **Window flags for overlays** — `on_top`, `frameless` and `easy_drag` windows with live geometry and custom HTML resize grips.
+- **7 embedded fonts** (SIL OFL) — no CDN, everything bundled.
 
 ## Quick start
 
@@ -122,7 +117,9 @@ Label(parent=root, text="Ready", anchor="center").grid(
 )
 
 app.add(root)
-app.run()
+
+if __name__ == "__main__":
+    app.run()
 ```
 
 ## Installation
