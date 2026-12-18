@@ -198,6 +198,22 @@ Themes
    :undoc-members:
    :show-inheritance:
 
+Styles
+------
+
+.. automodule:: iskg.styles
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
+User styles (JSON store)
+------------------------
+
+.. automodule:: iskg.styles_store
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 Fonts
 -----
 
