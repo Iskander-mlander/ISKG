@@ -28,8 +28,12 @@ def fake_long_task(seconds: float = 2.0) -> str:
     return "tarea terminada"
 
 
-def main() -> None:
-    args = parse_auto_argv()
+def build_app() -> Application:
+    """Construye la ventana del demo y devuelve la app, sin arrancarla.
+
+    Expuesto para el smoke test de render (`tests/test_examples_render.py`),
+    que comprueba que todos los widgets acaban en el HTML.
+    """
     # Icono nativo de la ventana: cualquier imagen que exista junto al ejemplo
     # (GTK acepta png/ico/svg). Si la ruta no existe, ISKG avisa y arranca
     # sin icono en vez de bloquearse al crear la ventana.
@@ -58,6 +62,12 @@ def main() -> None:
     TreeView(side, items=[{"text": "demo1.mp3"}, {"text": "demo2.mp3"}], width=220, height=360)
 
     app.add(main_col)
+    return app
+
+
+def main() -> None:
+    args = parse_auto_argv()
+    app = build_app()
     if args.auto:
         run_auto(app, timeout_ms=args.timeout_ms)
     else:

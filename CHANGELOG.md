@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **Los 10 demos de `examples/` quedan cubiertos por el smoke test de
+  render** — `tests/test_examples_render.py` parametriza sobre todos los
+  `*.py` de `examples/` y hacía `skip` en los 3 que no exponían
+  `build_app()`. Ahora `async_task` y `widget_demo` lo exponen (y
+  `widget_demo` deja de crear la `Application` al importar: toda la
+  construcción pasa a `build_app()`, que además monta el JS extra de
+  tooltips + animación de gauges que antes se calculaba en `__main__`), y
+  los helpers internos `_*.py` (`_demo_auto`) se excluyen de la
+  parametrización en vez de contar como skip. **1432 tests, 0 skip**
+  (antes 1430 + 3). De paso se limpiaron dos asignaciones sin uso que
+  ahora ruff detecta al pasar a ser variables locales (`cb2`, `sv`).
+
 ## [0.4.76] — 2026-12-18
 
 ### Changed

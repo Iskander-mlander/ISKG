@@ -16,8 +16,13 @@ from iskg import Application
 
 EXAMPLE_DIR = os.path.join(os.path.dirname(__file__), "..", "examples")
 
+# Los módulos que empiezan por "_" son helpers internos (p. ej.
+# ``_demo_auto``, que implementa el ``--auto`` de los demos), no demos: no
+# exponen ``build_app()`` y no tiene sentido parametrizarlos aquí.
 EXAMPLE_MODULES = sorted(
-    os.path.splitext(os.path.basename(f))[0] for f in glob.glob(os.path.join(EXAMPLE_DIR, "*.py"))
+    os.path.splitext(os.path.basename(f))[0]
+    for f in glob.glob(os.path.join(EXAMPLE_DIR, "*.py"))
+    if not os.path.basename(f).startswith("_")
 )
 
 
